@@ -951,6 +951,7 @@ class MainActivity : AppCompatActivity() {
                         if (txt.isNotEmpty()) {
                             cueList.add(
                                 SubtitleEngine.Cue(
+                                    index = cueList.size + 1,
                                     startMs = start,
                                     endMs = end,
                                     text = txt
@@ -960,8 +961,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (cueList.isNotEmpty()) {
                         return@runCatching SubtitleEngine.SubtitleTrack(
-                            cues = cueList,
-                            title = "inline_track.vtt"
+                            title = "inline_track.vtt",
+                            language = "und",
+                            cues = cueList
                         )
                     }
                 }
