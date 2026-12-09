@@ -52,7 +52,6 @@
         android:contentDescription="메뉴 열기"
         android:src="@android:drawable/ic_input_add" />
 
-    <!-- 단일 하단 컨트롤 패널: [1.자막 | 2.싱크 | 3.API | 닫기] + 자동꺼짐(On/Off + 3~10초) -->
     <LinearLayout
         android:id="@+id/bottomControlPanel"
         android:layout_width="match_parent"
@@ -66,7 +65,7 @@
         android:padding="10dp"
         android:visibility="gone">
 
-        <!-- 1·2·3 페이지 전환 바 -->
+        <!-- 1·2·3 탭 전환 바 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -110,55 +109,6 @@
                 android:text="닫기"
                 android:textColor="#FFFFFF"
                 android:textSize="11sp" />
-        </LinearLayout>
-
-        <!-- 하단바 자동꺼짐 On/Off + 3~10초 조절 행 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnToggleAutoHide"
-                android:layout_width="0dp"
-                android:layout_height="30dp"
-                android:layout_weight="1.4"
-                android:text="자동꺼짐: ON"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp" />
-
-            <Button
-                android:id="@+id/btnAutoHideMinus"
-                android:layout_width="0dp"
-                android:layout_height="30dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="0.8"
-                android:text="-1s"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp" />
-
-            <TextView
-                android:id="@+id/tvAutoHideSec"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="5초 (3~10s)"
-                android:textColor="#D8E6D8"
-                android:textSize="10sp" />
-
-            <Button
-                android:id="@+id/btnAutoHidePlus"
-                android:layout_width="0dp"
-                android:layout_height="30dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="0.8"
-                android:text="+1s"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp" />
         </LinearLayout>
 
         <!-- 1. 자막 탭 -->
@@ -252,7 +202,7 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- 2. 싱크 탭 -->
+        <!-- 2. 싱크 탭: 글자 라벨(누르면 기본값 초기화) + 조작 버튼 -->
         <LinearLayout
             android:id="@+id/tab2Content"
             android:layout_width="match_parent"
@@ -261,26 +211,28 @@
             android:orientation="vertical"
             android:visibility="gone">
 
+            <TextView
+                android:id="@+id/tvResetSyncLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="싱크 (초기화)"
+                android:textColor="#90CAF9"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnResetSync"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_weight="1.3"
-                    android:text="싱크조절"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
 
                 <Button
                     android:id="@+id/btnSyncMinus100"
                     android:layout_width="0dp"
                     android:layout_height="34dp"
-                    android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:text="-0.1s"
                     android:textColor="#FFFFFF"
@@ -302,7 +254,7 @@
                     android:layout_height="34dp"
                     android:layout_marginStart="4dp"
                     android:layout_weight="1"
-                    android:text="-1.0s"
+                    android:text="-1s"
                     android:textColor="#FFFFFF"
                     android:textSize="11sp" />
 
@@ -312,7 +264,7 @@
                     android:layout_height="34dp"
                     android:layout_marginStart="4dp"
                     android:layout_weight="1"
-                    android:text="+1.0s"
+                    android:text="+1s"
                     android:textColor="#FFFFFF"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -320,24 +272,24 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnResetFontSize"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_weight="1.3"
+                <TextView
+                    android:id="@+id/tvResetFontSizeLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
                     android:text="글자크기"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                    android:textColor="#90CAF9"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btnFontSmaller"
                     android:layout_width="0dp"
                     android:layout_height="34dp"
-                    android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:text="작게"
                     android:textColor="#FFFFFF"
@@ -357,24 +309,24 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnResetFontPos"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_weight="1.3"
+                <TextView
+                    android:id="@+id/tvResetFontPosLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
                     android:text="글자위치"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                    android:textColor="#90CAF9"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btnPosUp"
                     android:layout_width="0dp"
                     android:layout_height="34dp"
-                    android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:text="위로"
                     android:textColor="#FFFFFF"
@@ -401,38 +353,92 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- 3. API 탭 -->
+        <!-- 3. API 탭: API 코드 저장 + 하단바 자동꺼짐(On/Off + 3~10초) -->
         <LinearLayout
             android:id="@+id/tab3Content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:visibility="gone">
 
-            <EditText
-                android:id="@+id/etGeminiApiKey"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_weight="1"
-                android:background="#262630"
-                android:hint="API 코드 입력"
-                android:inputType="textPassword"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#8E8E99"
-                android:textSize="12sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/btnSaveApiKey"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginStart="6dp"
-                android:text="저장"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp" />
+                <EditText
+                    android:id="@+id/etGeminiApiKey"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:background="#262630"
+                    android:hint="API 코드 입력"
+                    android:inputType="textPassword"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#8E8E99"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnSaveApiKey"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="6dp"
+                    android:text="저장"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnToggleAutoHide"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_weight="1.4"
+                    android:text="자동꺼짐: ON"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp" />
+
+                <Button
+                    android:id="@+id/btnAutoHideMinus"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="0.8"
+                    android:text="-1s"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/tvAutoHideSec"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="5초 (3~10s)"
+                    android:textColor="#D8E6D8"
+                    android:textSize="10sp" />
+
+                <Button
+                    android:id="@+id/btnAutoHidePlus"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="0.8"
+                    android:text="+1s"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
