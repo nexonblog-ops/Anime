@@ -18,7 +18,7 @@ class GeminiTranslator {
         "gemini-3.1"
     )
 
-    private val prefixStripRegex = """^[A-Za-z0-9\s.,!?' "()\-:;]+\s*/\s*""".toRegex()
+    private val prefixStripRegex = Regex("^[A-Za-z0-9\\s.,!?'()\\-:;]+\\s*/\\s*")
 
     suspend fun translateCuesToKorean(
         apiKey: String,
