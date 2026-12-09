@@ -961,8 +961,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (cueList.isNotEmpty()) {
                         return@runCatching SubtitleEngine.SubtitleTrack(
-                            cues = cueList,
-                            title = "inline_track.vtt"
+                            title = "inline_track.vtt",
+                            language = SubtitleEngine.SubLang.entries.first(),
+                            cues = cueList
                         )
                     }
                 }
