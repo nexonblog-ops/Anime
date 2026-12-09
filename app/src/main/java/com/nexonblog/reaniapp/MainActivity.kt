@@ -960,9 +960,12 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     if (cueList.isNotEmpty()) {
+                        val detectedLang = subtitleEngine.detectLanguage(
+                            cueList.joinToString("\n") { it.text }.take(300)
+                        )
                         return@runCatching SubtitleEngine.SubtitleTrack(
                             title = "inline_track.vtt",
-                            language = SubtitleEngine.SubLang.entries.first(),
+                            language = detectedLang,
                             cues = cueList
                         )
                     }
