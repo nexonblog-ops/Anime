@@ -202,7 +202,7 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- 2. 싱크 탭: 글자 라벨(누르면 기본값 초기화) + 조작 버튼 -->
+        <!-- 2. 싱크 탭: 싱크 / 글자크기 / 글자위치 모두 라벨 위 + 버튼 아래 배치 -->
         <LinearLayout
             android:id="@+id/tab2Content"
             android:layout_width="match_parent"
@@ -211,6 +211,7 @@
             android:orientation="vertical"
             android:visibility="gone">
 
+            <!-- 싱크 -->
             <TextView
                 android:id="@+id/tvResetSyncLabel"
                 android:layout_width="wrap_content"
@@ -269,22 +270,25 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
+            <!-- 글자크기 -->
+            <TextView
+                android:id="@+id/tvResetFontSizeLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="글자크기 (초기화)"
+                android:textColor="#90CAF9"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvResetFontSizeLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="10dp"
-                    android:text="글자크기"
-                    android:textColor="#90CAF9"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btnFontSmaller"
@@ -306,22 +310,25 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
+            <!-- 글자위치 -->
+            <TextView
+                android:id="@+id/tvResetFontPosLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="글자위치 (초기화)"
+                android:textColor="#90CAF9"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvResetFontPosLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="10dp"
-                    android:text="글자위치"
-                    android:textColor="#90CAF9"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btnPosUp"
