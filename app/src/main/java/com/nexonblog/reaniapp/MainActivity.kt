@@ -45,7 +45,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -63,16 +62,13 @@ class MainActivity : AppCompatActivity() {
 
     private val adBlocker = AdBlocker()
     private val subtitleEngine = SubtitleEngine()
-    private val geminiTranslator = GeminiTranslator()
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var translationJob: Job? = null
+    private var anissiaFetchJob: Job? = null
     private var webSearchTranslateJob: Job? = null
 
     private var autoHideEnabled: Boolean = true
     private var autoHideSeconds: Int = 5
-
-    private val interceptedSubtitleUrls = LinkedHashSet<String>()
 
     private lateinit var mainWebView: WebView
     private lateinit var fullscreenContainer: FrameLayout
@@ -126,7 +122,6 @@ class MainActivity : AppCompatActivity() {
 
     private var activeCues: List<SubtitleEngine.Cue> = emptyList()
     private var currentSubtitleTitle: String = ""
-    private var isTranslatedSubtitle: Boolean = false
     private var lastKnownPlaybackMs: Long = 0L
 
     private val tickHandler = Handler(Looper.getMainLooper())
@@ -353,15 +348,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun recordSubtitleUrlIfMatched(url: String) {
-        val lower = url.lowercase(Locale.ROOT)
-        if (lower.contains(".vtt") || lower.contains(".srt") || lower.contains(".ass") ||
-            lower.contains("/sub") || lower.contains("subtitle")
-        ) {
-            interceptedSubtitleUrls.add(url)
-        }
-    }
-
     @SuppressLint("JavascriptInterface")
     private fun setupMainWebView() {
         configureCommonWebSettings(mainWebView, supportMultipleWindows = true)
@@ -387,11 +373,8 @@ class MainActivity : AppCompatActivity() {
                 view: WebView?,
                 request: WebResourceRequest?
             ): WebResourceResponse? {
-                if (request != null) {
-                    if (adBlocker.isBlockedRequest(request)) {
-                        return WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
-                    }
-                    recordSubtitleUrlIfMatched(request.url.toString())
+                if (request != null && adBlocker.isBlockedRequest(request)) {
+                    return WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
                 }
                 return super.shouldInterceptRequest(view, request)
             }
@@ -491,9 +474,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * 리애니 웹페이지 검색창에 한글 입력 시 타이핑 종료 후 영문/로마자 검색어로 치환 및 검색 실행
-     */
     private fun injectKoreanSearchWatcher(webView: WebView?) {
         webView ?: return
         val js = """
@@ -501,6 +481,7 @@ class MainActivity : AppCompatActivity() {
                 if (window.__reaniKoSearchBound) return;
                 window.__reaniKoSearchBound = true;
                 var debounceTimer = null;
+                var lastSent = '';
 
                 function findSearchInput() {
                     var inputs = Array.from(document.querySelectorAll('input'));
@@ -508,7 +489,7 @@ class MainActivity : AppCompatActivity() {
                         var ph = (el.getAttribute('placeholder') || '').toLowerCase();
                         var tp = (el.getAttribute('type') || '').toLowerCase();
                         var nm = (el.getAttribute('name') || '').toLowerCase();
-                        return tp === 'search' || ph.includes('search') || ph.includes('anime') || nm.includes('search');
+                        return tp === 'search' || ph.includes('search') || ph.includes('type to search') || ph.includes('anime') || nm.includes('search');
                     }) || null;
                 }
 
@@ -520,49 +501,66 @@ class MainActivity : AppCompatActivity() {
                     return /[\u3131-\u318E]/.test(str || '');
                 }
 
-                document.addEventListener('input', function(ev) {
-                    var target = ev.target;
-                    if (!target || target.tagName !== 'INPUT') return;
-                    var inp = findSearchInput();
-                    if (!inp || target !== inp) return;
-
+                function scheduleTranslate(inp) {
+                    if (!inp) return;
                     var val = (inp.value || '').trim();
                     if (debounceTimer) clearTimeout(debounceTimer);
                     if (!hasKorean(val) || hasIncompleteJamo(val) || val.length < 2) return;
+                    if (val === lastSent) return;
 
                     debounceTimer = setTimeout(function() {
                         var latest = (inp.value || '').trim();
-                        if (hasKorean(latest) && !hasIncompleteJamo(latest) && latest.length >= 2) {
+                        if (hasKorean(latest) && !hasIncompleteJamo(latest) && latest.length >= 2 && latest !== lastSent) {
+                            lastSent = latest;
                             if (window.ReaniBridge && window.ReaniBridge.onKoreanSearchInput) {
                                 window.ReaniBridge.onKoreanSearchInput(latest);
                             }
                         }
-                    }, 600);
+                    }, 450);
+                }
+
+                document.addEventListener('input', function(ev) {
+                    var inp = findSearchInput();
+                    if (inp && ev.target === inp) scheduleTranslate(inp);
+                }, true);
+
+                document.addEventListener('compositionend', function(ev) {
+                    var inp = findSearchInput();
+                    if (inp && ev.target === inp) scheduleTranslate(inp);
                 }, true);
 
                 window.__reaniApplyTranslatedQuery = function(enTitle) {
                     var inp = findSearchInput();
                     if (!inp || !enTitle) return;
+                    inp.focus();
+                    var prevVal = inp.value;
                     var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
                     if (setter && setter.set) {
                         setter.set.call(inp, enTitle);
                     } else {
                         inp.value = enTitle;
                     }
+                    if (inp._valueTracker) {
+                        inp._valueTracker.setValue(prevVal);
+                    }
+                    lastSent = enTitle;
                     inp.dispatchEvent(new Event('input', { bubbles: true }));
                     inp.dispatchEvent(new Event('change', { bubbles: true }));
 
-                    var buttons = Array.from(document.querySelectorAll('button, input[type="submit"]'));
-                    var applyBtn = buttons.find(function(b) {
-                        var t = (b.innerText || b.value || '').trim().toLowerCase();
-                        return t === 'apply' || t === 'search';
-                    });
-                    if (applyBtn) {
-                        applyBtn.click();
-                    } else {
-                        inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
-                        inp.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
-                    }
+                    setTimeout(function() {
+                        var buttons = Array.from(document.querySelectorAll('button, input[type="submit"]'));
+                        var applyBtn = buttons.find(function(b) {
+                            var t = (b.innerText || b.value || '').trim().toLowerCase();
+                            return t === 'apply' || t === 'search';
+                        });
+                        if (applyBtn) {
+                            applyBtn.click();
+                        } else {
+                            inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                            inp.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                            inp.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                        }
+                    }, 120);
                 };
             })();
         """.trimIndent()
@@ -573,7 +571,7 @@ class MainActivity : AppCompatActivity() {
         val escapedEn = JSONArray(listOf(enTitle)).getString(0)
         val js = "if(window.__reaniApplyTranslatedQuery){window.__reaniApplyTranslatedQuery(\"$escapedEn\");}"
         mainWebView.evaluateJavascript(js, null)
-        tvSubtitleStatus.text = "한글->영문 변환: $koQuery -> $enTitle"
+        tvSubtitleStatus.text = "한글->영문 검색: $koQuery -> $enTitle"
     }
 
     private inner class KoreanWebSearchBridge {
@@ -697,14 +695,13 @@ class MainActivity : AppCompatActivity() {
         }
         btnTranslateKorean.setOnClickListener {
             resetAutoHideTimer()
-            interceptVideoSubtitleAndTranslate()
+            fetchSubtitleFromAnissiaAuto()
         }
         btnSubtitleOff.setOnClickListener {
             resetAutoHideTimer()
             disableSubtitleOnly()
         }
 
-        // 글자 클릭 시 기본값 초기화
         tvResetSyncLabel.setOnClickListener {
             resetAutoHideTimer()
             subtitleEngine.adjustSync(-subtitleEngine.settings.syncOffsetMs)
@@ -795,171 +792,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * 재생 중인 동영상에서 자막을 가로챈 뒤 Gemini AI로 한국어 번역
-     */
-    private fun interceptVideoSubtitleAndTranslate() {
-        val apiKey = etGeminiApiKey.text.toString().trim()
-        if (apiKey.isEmpty()) {
-            openBottomPanel(3)
-            Toast.makeText(this, "3.API 탭에서 API 코드를 먼저 입력하세요.", Toast.LENGTH_SHORT).show()
+    private fun fetchSubtitleFromAnissiaAuto() {
+        val cleanedTitle = mainWebView.title.orEmpty()
+            .replace("Re:ANIME", "", ignoreCase = true)
+            .replace("Watch", "", ignoreCase = true)
+            .replace("Sub", "", ignoreCase = true)
+            .replace("Dub", "", ignoreCase = true)
+            .replace("|", " ")
+            .replace("-", " ")
+            .trim()
+
+        if (cleanedTitle.isBlank()) {
+            openAnissiaPopup(AnissiaClient.BASE_URL)
             return
         }
 
-        tvSubtitleStatus.text = "재생 중인 영상 자막 가로채는 중..."
-        val targetWebView = findVideoWebView(customView) ?: mainWebView
-
-        val jsExtract = """
-            (function() {
-                var result = { cues: [], urls: [] };
-                var videos = Array.from(document.querySelectorAll('video'));
-                videos.forEach(function(v) {
-                    if (v.textTracks) {
-                        for (var i = 0; i < v.textTracks.length; i++) {
-                            var tr = v.textTracks[i];
-                            try { tr.mode = 'hidden'; } catch(e) {}
-                            if (tr.cues) {
-                                for (var j = 0; j < tr.cues.length; j++) {
-                                    var c = tr.cues[j];
-                                    result.cues.push({
-                                        startMs: Math.floor((c.startTime || 0) * 1000),
-                                        endMs: Math.floor((c.endTime || 0) * 1000),
-                                        text: String(c.text || '')
-                                    });
-                                }
-                            }
-                        }
-                    }
-                    Array.from(v.querySelectorAll('track')).forEach(function(t) {
-                        if (t.src) result.urls.push(t.src);
-                    });
-                });
-                Array.from(document.querySelectorAll('track[src]')).forEach(function(t) {
-                    if (t.src) result.urls.push(t.src);
-                });
-                return JSON.stringify(result);
-            })();
-        """.trimIndent()
-
-        targetWebView.evaluateJavascript(jsExtract) { rawJson ->
-            uiScope.launch {
-                val interceptedCues = withContext(Dispatchers.IO) {
-                    val list = ArrayList<SubtitleEngine.Cue>()
-                    val decoded = parseJsStringResult(rawJson)
-                    if (!decoded.isNullOrBlank()) {
-                        list.addAll(parseExtractedSubtitleJson(decoded))
-                    }
-                    if (list.isEmpty()) {
-                        for (subUrl in interceptedSubtitleUrls.reversed()) {
-                            val bytes = runCatching { fetchBytesToMemory(subUrl, null) }.getOrNull() ?: continue
-                            val track = subtitleEngine.parseBytesInMemory(bytes, subUrl)
-                            if (track != null && track.cues.isNotEmpty()) {
-                                list.addAll(track.cues)
-                                break
-                            }
-                        }
-                    }
-                    list
-                }
-
-                val cuesToTranslate = if (interceptedCues.isNotEmpty()) {
-                    applySubtitleTrack("영상가로채기자막", interceptedCues, translated = false)
-                    interceptedCues
-                } else if (activeCues.isNotEmpty()) {
-                    activeCues
-                } else {
-                    tvSubtitleStatus.text = "영상에서 가로챌 자막이 없습니다."
-                    Toast.makeText(
-                        this@MainActivity,
-                        "재생 중인 영상에서 자막을 찾지 못했습니다.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    return@launch
-                }
-
-                runKoreanTranslationOnCues(apiKey, currentSubtitleTitle.ifBlank { "영상자막" }, cuesToTranslate)
-            }
-        }
-    }
-
-    private fun parseJsStringResult(raw: String?): String? {
-        if (raw.isNullOrBlank() || raw == "null") return null
-        return runCatching {
-            JSONArray("[$raw]").optString(0, "")
-        }.getOrElse { raw.trim('"') }
-    }
-
-    private fun parseExtractedSubtitleJson(jsonStr: String): List<SubtitleEngine.Cue> {
-        val root = JSONObject(jsonStr)
-        val cuesArr = root.optJSONArray("cues") ?: JSONArray()
-        val parsed = ArrayList<SubtitleEngine.Cue>()
-
-        for (i in 0 until cuesArr.length()) {
-            val item = cuesArr.optJSONObject(i) ?: continue
-            val startMs = item.optLong("startMs", 0L)
-            val endMs = item.optLong("endMs", startMs + 2500L)
-            val text = item.optString("text", "").trim()
-            if (text.isNotEmpty()) {
-                parsed.add(
-                    SubtitleEngine.Cue(
-                        index = parsed.size,
-                        startMs = startMs,
-                        endMs = if (endMs > startMs) endMs else startMs + 2500L,
-                        text = text
-                    )
-                )
-            }
-        }
-        if (parsed.isNotEmpty()) {
-            return parsed.sortedBy { it.startMs }
-        }
-
-        val urlsArr = root.optJSONArray("urls") ?: JSONArray()
-        for (i in 0 until urlsArr.length()) {
-            val trackUrl = urlsArr.optString(i, "").trim()
-            if (trackUrl.isNotEmpty()) {
-                val bytes = runCatching { fetchBytesToMemory(trackUrl, null) }.getOrNull() ?: continue
-                val track = subtitleEngine.parseBytesInMemory(bytes, trackUrl)
-                if (track != null && track.cues.isNotEmpty()) {
-                    return track.cues
-                }
-            }
-        }
-        return emptyList()
-    }
-
-    private fun runKoreanTranslationOnCues(
-        apiKey: String,
-        sourceTitle: String,
-        sourceCues: List<SubtitleEngine.Cue>
-    ) {
-        translationJob?.cancel()
-        progressBox.visibility = View.VISIBLE
-        translateProgressBar.progress = 0
-        translateProgressText.text = "0%"
+        tvSubtitleStatus.text = "애니시아 자막 검색 중: $cleanedTitle"
         btnTranslateKorean.isEnabled = false
+        anissiaFetchJob?.cancel()
 
-        translationJob = uiScope.launch {
+        anissiaFetchJob = uiScope.launch {
             try {
-                val translatedCues = geminiTranslator.translateCuesToKorean(
-                    apiKey = apiKey,
-                    cues = sourceCues,
-                    batchSize = 20
-                ) { percent, statusText ->
-                    runOnUiThread {
-                        translateProgressBar.progress = percent
-                        translateProgressText.text = "$percent%"
-                        tvSubtitleStatus.text = statusText
-                    }
+                val match = withContext(Dispatchers.IO) {
+                    AnissiaClient.findSubtitleMatchSync(cleanedTitle)
                 }
-                applySubtitleTrack(sourceTitle, translatedCues, translated = true)
-            } catch (e: Exception) {
-                tvSubtitleStatus.text = "번역 오류: ${e.message ?: "실패"}"
-                Toast.makeText(
-                    this@MainActivity,
-                    "번역 실패: ${e.message ?: "오류"}",
-                    Toast.LENGTH_LONG
-                ).show()
+                if (match != null && match.subtitleUrl.isNotBlank()) {
+                    tvSubtitleStatus.text = "애니시아 매칭: ${match.subject} (${match.episode})"
+                    downloadAndApplySubtitleInMemory(match.subtitleUrl, null, closePopupAfterLoad = false)
+                } else {
+                    tvSubtitleStatus.text = "자동 매칭 없음 -> 애니시아 팝업 열기"
+                    openAnissiaPopup(AnissiaClient.BASE_URL)
+                }
             } finally {
                 btnTranslateKorean.isEnabled = true
             }
@@ -1007,7 +870,7 @@ class MainActivity : AppCompatActivity() {
             val name = result.first ?: "자막"
             val track = result.second
             if (track != null && track.cues.isNotEmpty()) {
-                applySubtitleTrack(name, track.cues, translated = false)
+                applySubtitleTrack(name, track.cues)
             } else {
                 Toast.makeText(this@MainActivity, "자막을 읽을 수 없습니다.", Toast.LENGTH_SHORT).show()
             }
@@ -1032,7 +895,7 @@ class MainActivity : AppCompatActivity() {
             val fileName = pair.first
             val track = pair.second
             if (track != null && track.cues.isNotEmpty()) {
-                applySubtitleTrack(fileName, track.cues, translated = false)
+                applySubtitleTrack(fileName, track.cues)
                 if (closePopupAfterLoad) {
                     closeAnissiaPopup()
                 }
@@ -1088,15 +951,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun applySubtitleTrack(
         title: String,
-        cues: List<SubtitleEngine.Cue>,
-        translated: Boolean
+        cues: List<SubtitleEngine.Cue>
     ) {
         currentSubtitleTitle = title
         activeCues = cues
-        isTranslatedSubtitle = translated
         subtitleEngine.setEnabled(true)
-        val tag = if (translated) "[AI한국어]" else "[원본]"
-        tvSubtitleStatus.text = "적용됨 $tag $title (${cues.size}줄)"
+        tvSubtitleStatus.text = "적용됨 [애니시아] $title (${cues.size}줄)"
         Toast.makeText(this, "자막 적용 완료: $title", Toast.LENGTH_SHORT).show()
         updateSubtitleOverlay()
     }
@@ -1192,7 +1052,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         cancelAutoHideTimer()
         tickHandler.removeCallbacks(tickRunnable)
-        translationJob?.cancel()
+        anissiaFetchJob?.cancel()
         webSearchTranslateJob?.cancel()
         uiScope.cancel()
         mainWebView.destroy()
