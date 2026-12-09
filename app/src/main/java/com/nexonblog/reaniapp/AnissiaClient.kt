@@ -14,7 +14,6 @@ object AnissiaClient {
 
     const val BASE_URL = "https://anissia.net/"
 
-    // 인기 애니 코드 사전 (한글 <-> 영문/로마자)
     private val popularAnimeKoToEn = mapOf(
         "슬라임" to "slime",
         "전생슬" to "that time i got reincarnated as a slime",
@@ -62,6 +61,10 @@ object AnissiaClient {
     private val popularAnimeEnToKo: Map<String, String> = popularAnimeKoToEn.entries
         .associate { (ko, en) -> en.lowercase(Locale.ROOT) to ko }
 
+    fun hasKorean(text: String): Boolean {
+        return text.any { it in '\uAC00'..'\uD7A3' }
+    }
+
     fun lookupPopularEn(rawQuery: String): String? {
         val trimmed = rawQuery.trim()
         if (trimmed.isEmpty()) return null
@@ -86,48 +89,33 @@ object AnissiaClient {
         val lower = trimmed.lowercase(Locale.ROOT)
         popularAnimeEnToKo[lower]?.let { return it }
         popularAnimeKoToEn[trimmed]?.let { return trimmed }
+
+        popularAnimeEnToKo.entries
+            .sortedByDescending { it.key.length }
+            .forEach { (en, ko) ->
+                if (lower.contains(en)) {
+                    return ko
+                }
+            }
         return null
     }
 
-    fun toEnglishSearchQuery(rawQuery: String): String {
+    /**
+     * 영문 입력 -> 한국어로 자동 번역, 한글 입력 -> 그대로 반환
+     */
+    fun resolveQueryForSearchSync(rawQuery: String): String {
         val trimmed = rawQuery.trim()
         if (trimmed.isEmpty()) return ""
-
-        lookupPopularEn(trimmed)?.let { return it.lowercase(Locale.ROOT) }
-
-        val cleaned = trimmed
-            .replace(Regex("[^A-Za-z0-9가-힣\\s:.-]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-
-        return cleaned.lowercase(Locale.ROOT)
+        if (hasKorean(trimmed)) {
+            return trimmed
+        }
+        lookupPopularKo(trimmed)?.let { return it }
+        return translateFreeSync(trimmed, "en|ko")
     }
 
-    /**
-     * Gemini API 없이 인기 사전 -> 무료 번역 API(MyMemory) 순으로 검색어/제목을 변환합니다.
-     */
-    fun resolveFreeTranslationSync(
-        rawQuery: String,
-        targetLang: String = "en"
-    ): String {
-        val trimmed = rawQuery.trim()
-        if (trimmed.isEmpty()) return ""
-
-        if (targetLang == "en") {
-            lookupPopularEn(trimmed)?.let { return it }
-        } else {
-            lookupPopularKo(trimmed)?.let { return it }
-        }
-
-        val hasKorean = trimmed.any { it in '\uAC00'..'\uD7A3' }
-        val langPair = if (targetLang == "ko") {
-            if (hasKorean) return trimmed else "en|ko"
-        } else {
-            if (!hasKorean) return trimmed else "ko|en"
-        }
-
+    private fun translateFreeSync(text: String, langPair: String): String {
         return runCatching {
-            val q = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
+            val q = URLEncoder.encode(text, StandardCharsets.UTF_8.name())
             val lp = URLEncoder.encode(langPair, StandardCharsets.UTF_8.name())
             val endpoint = "https://api.mymemory.translated.net/get?q=$q&langpair=$lp"
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -138,7 +126,7 @@ object AnissiaClient {
             }
             try {
                 val code = conn.responseCode
-                if (code !in 200..299) return@runCatching trimmed
+                if (code !in 200..299) return@runCatching text
                 val body = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8))
                     .use { it.readText() }
                 val json = JSONObject(body)
@@ -146,15 +134,17 @@ object AnissiaClient {
                     ?.optString("translatedText", "")
                     .orEmpty()
                     .trim()
-                if (translated.isNotBlank() && !translated.equals("INVALID LANGUAGE PAIR", ignoreCase = true)) {
+                if (translated.isNotBlank() &&
+                    !translated.equals("INVALID LANGUAGE PAIR", ignoreCase = true)
+                ) {
                     translated
                 } else {
-                    trimmed
+                    text
                 }
             } finally {
                 conn.disconnect()
             }
-        }.getOrElse { trimmed }
+        }.getOrElse { text }
     }
 
     fun buildSearchUrl(queryText: String): String {
@@ -175,11 +165,12 @@ object AnissiaClient {
         mimeType: String?,
         contentDisposition: String?
     ): Boolean {
-        val combined = "${url.orEmpty()} ${mimeType.orEmpty()}${contentDisposition.orEmpty()}"
+        val combined = "${url.orEmpty()} ${mimeType.orEmpty()} ${contentDisposition.orEmpty()}"
             .lowercase(Locale.ROOT)
         return combined.contains(".ass") ||
             combined.contains(".srt") ||
             combined.contains(".smi") ||
+            combined.contains(".vtt") ||
             combined.contains(".zip") ||
             combined.contains("attachment") ||
             combined.contains("subtitle") ||
