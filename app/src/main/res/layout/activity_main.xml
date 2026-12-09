@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000"
-    android:fitsSystemWindows="false">
+    android:fitsSystemWindows="true">
 
     <WebView
         android:id="@+id/mainWebView"
@@ -49,132 +49,117 @@
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="80dp"
         android:background="#CC1E1E24"
-        android:contentDescription="기능 메뉴 열기"
+        android:contentDescription="메뉴 열기"
         android:src="@android:drawable/ic_input_add" />
 
-    <!-- '+' 누를 때 나오는 페이지 선택 런처 -->
-    <LinearLayout
-        android:id="@+id/featureLauncherCard"
-        android:layout_width="wrap_content"
+    <!-- '+' 누를 때 나오는 가로형 페이지 선택 바 -->
+    <HorizontalScrollView
+        android:id="@+id/featureLauncherBar"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="80dp"
-        android:background="#F016161C"
-        android:orientation="vertical"
-        android:padding="10dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="72dp"
+        android:background="#F214141A"
+        android:padding="8dp"
+        android:scrollbars="none"
         android:visibility="gone">
 
-        <Button
-            android:id="@+id/btnOpenSubtitlePage"
-            android:layout_width="175dp"
-            android:layout_height="40dp"
-            android:text="1. 자막 · 검색 · 추출"
-            android:textSize="12sp" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnOpenSyncPage"
-            android:layout_width="175dp"
-            android:layout_height="40dp"
-            android:layout_marginTop="6dp"
-            android:text="2. 싱크 · 크기 · 위치"
-            android:textSize="12sp" />
+            <Button
+                android:id="@+id/btnOpenSubtitlePage"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:text="1. 자막·검색"
+                android:textSize="12sp" />
 
-        <Button
-            android:id="@+id/btnOpenApiPage"
-            android:layout_width="175dp"
-            android:layout_height="40dp"
-            android:layout_marginTop="6dp"
-            android:text="3. AI 번역 · API"
-            android:textSize="12sp" />
+            <Button
+                android:id="@+id/btnOpenSyncPage"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:text="2. 싱크·화면"
+                android:textSize="12sp" />
 
-        <Button
-            android:id="@+id/btnQuickSubtitleOff"
-            android:layout_width="175dp"
-            android:layout_height="38dp"
-            android:layout_marginTop="6dp"
-            android:text="자막 끄기"
-            android:textSize="12sp" />
+            <Button
+                android:id="@+id/btnOpenApiPage"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:text="3. API"
+                android:textSize="12sp" />
 
-        <Button
-            android:id="@+id/btnCloseLauncher"
-            android:layout_width="175dp"
-            android:layout_height="36dp"
-            android:layout_marginTop="6dp"
-            android:text="닫기"
-            android:textSize="11sp" />
-    </LinearLayout>
+            <Button
+                android:id="@+id/btnQuickSubtitleOff"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:text="자막끄기"
+                android:textSize="12sp" />
 
-    <!-- 페이지 1: 자막 · 영/한 자동검색 · 영상 내 자막 추출 -->
+            <Button
+                android:id="@+id/btnCloseLauncher"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:text="닫기"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- 1페이지: 자막업로드 / 검색 / AI번역 / 애니시아 자막 -->
     <LinearLayout
         android:id="@+id/pageSubtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:layout_margin="14dp"
-        android:background="#F214141A"
+        android:layout_margin="12dp"
+        android:background="#F414141A"
         android:orientation="vertical"
-        android:padding="14dp"
+        android:padding="12dp"
         android:visibility="gone">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="자막 · 검색 · 추출 페이지"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnSubtitlePageOff"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="자막끄기"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnBackFromSubtitlePage"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginStart="6dp"
-                android:text="메뉴"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
             android:orientation="horizontal">
 
             <EditText
                 android:id="@+id/etAnissiaQuery"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:layout_weight="1"
                 android:background="#262630"
-                android:hint="영문(한글자동번역) 또는 한글 검색"
+                android:hint="영문(한글자동번역) 또는 한글 제목"
                 android:inputType="text"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#8E8E99"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
 
             <Button
-                android:id="@+id/btnAnissiaPopup"
+                android:id="@+id/btnSearchSubtitle"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:layout_marginStart="6dp"
-                android:text="자막검색"
+                android:text="검색"
                 android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnBackFromSubtitlePage"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:text="메뉴"
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -182,250 +167,47 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnExtractVideoSubtitle"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:text="영상 자막 추출"
-                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/btnPickLocalSubtitle"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
+                android:layout_height="38dp"
                 android:layout_weight="1"
-                android:text="자막 파일 선택"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/tvSubtitleStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="자막 상태: 없음"
-            android:textColor="#D0D0DC"
-            android:textSize="12sp" />
-    </LinearLayout>
-
-    <!-- 페이지 2: 싱크 / 글자크기 / 위치 / 리셋 -->
-    <LinearLayout
-        android:id="@+id/pageSync"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:layout_margin="14dp"
-        android:background="#F214141A"
-        android:orientation="vertical"
-        android:padding="14dp"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="싱크 · 크기 · 위치 페이지"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:text="자막업로드"
+                android:textSize="11sp" />
 
             <Button
-                android:id="@+id/btnBackFromSyncPage"
+                android:id="@+id/btnAnissiaPopup"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="애니시아"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnTranslateKorean"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="AI번역"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnSubtitlePageOff"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="메뉴"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:text="끄기"
                 android:textSize="11sp" />
         </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnSyncMinus1000"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_weight="1"
-                android:text="-1.0s"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnSyncMinus100"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:text="-0.1s"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnSyncPlus100"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:text="+0.1s"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnSyncPlus1000"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:text="+1.0s"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnFontSmaller"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_weight="1"
-                android:text="글자 -"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnFontBigger"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:text="글자 +"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnPosUp"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:text="위치 ↑"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnPosDown"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:text="위치 ↓"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnResetDisplay"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1"
-                android:text="초기화"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/tvSyncInfo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="싱크: 0.0s | 크기: 18sp | 하단여백: 48dp"
-            android:textColor="#D0D0DC"
-            android:textSize="12sp" />
-    </LinearLayout>
-
-    <!-- 페이지 3: Gemini AI 한국어 번역 및 API 설정 -->
-    <LinearLayout
-        android:id="@+id/pageApi"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:layout_margin="14dp"
-        android:background="#F214141A"
-        android:orientation="vertical"
-        android:padding="14dp"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Gemini AI 번역 · API 페이지"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnBackFromApiPage"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="메뉴"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <EditText
-                android:id="@+id/etGeminiApiKey"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:background="#262630"
-                android:hint="Gemini API Key 입력"
-                android:inputType="textPassword"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#8E8E99"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/btnSaveApiKey"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
-                android:text="저장"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/btnTranslateKorean"
-            android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:layout_marginTop="8dp"
-            android:text="불러온 자막 Gemini AI 한국어 번역"
-            android:textSize="12sp" />
 
         <LinearLayout
             android:id="@+id/progressBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
@@ -434,7 +216,7 @@
                 android:id="@+id/translateProgressBar"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="0dp"
-                android:layout_height="12dp"
+                android:layout_height="10dp"
                 android:layout_weight="1"
                 android:max="100"
                 android:progress="0" />
@@ -446,24 +228,219 @@
                 android:layout_marginStart="8dp"
                 android:text="0%"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <TextView
-            android:id="@+id/tvApiStatus"
+            android:id="@+id/tvSubtitleStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="API 모델: Gemini 3.0 -> 3.1 자동 전환"
+            android:layout_marginTop="6dp"
+            android:text="자막 상태: 없음"
             android:textColor="#D0D0DC"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- 축소형 애니시아 팝업 창 (뒤로가기 키로 닫기) -->
+    <!-- 2페이지: 싱크조절(+-0.1/1.0초, 누르면 초기화) / 글자크기(누르면 초기화) / 글자위치(누르면 초기화) -->
+    <LinearLayout
+        android:id="@+id/pageSync"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_margin="12dp"
+        android:background="#F414141A"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:visibility="gone">
+
+        <!-- 싱크 행: 싱크조절(초기화) | -0.1s | +0.1s | -1.0s | +1.0s -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnResetSync"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1.3"
+                android:text="싱크조절"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnSyncMinus100"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="-0.1s"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnSyncPlus100"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="+0.1s"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnSyncMinus1000"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="-1.0s"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnSyncPlus1000"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="+1.0s"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- 글자크기 행: 글자크기(초기화) | 크기- | 크기+ | 메뉴 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnResetFontSize"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1.3"
+                android:text="글자크기"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnFontSmaller"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="작게"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnFontBigger"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="크게"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnBackFromSyncPage"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="6dp"
+                android:text="메뉴"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- 글자위치 행: 글자위치(초기화) | 위치↑ | 위치↓ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnResetFontPos"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1.3"
+                android:text="글자위치"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnPosUp"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="위로"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnPosDown"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="아래로"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvSyncInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="싱크: 0.0s | 크기: 18sp | 위치: 48dp"
+            android:textColor="#D0D0DC"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- 3페이지: API 코드 입력 전용 -->
+    <LinearLayout
+        android:id="@+id/pageApi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_margin="12dp"
+        android:background="#F414141A"
+        android:orientation="horizontal"
+        android:padding="12dp"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/etGeminiApiKey"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:background="#262630"
+            android:hint="API 코드 입력"
+            android:inputType="textPassword"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#8E8E99"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnSaveApiKey"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginStart="6dp"
+            android:text="저장"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnBackFromApiPage"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginStart="6dp"
+            android:text="메뉴"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- 축소형 애니시아 팝업 창 (뒤로가기 버튼으로 닫기) -->
     <LinearLayout
         android:id="@+id/anissiaPopupContainer"
         android:layout_width="match_parent"
-        android:layout_height="480dp"
+        android:layout_height="460dp"
         android:layout_gravity="center"
         android:layout_marginStart="20dp"
         android:layout_marginEnd="20dp"
