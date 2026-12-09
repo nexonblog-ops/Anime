@@ -708,6 +708,7 @@ class MainActivity : AppCompatActivity() {
             if (text.isNotEmpty()) {
                 parsed.add(
                     SubtitleEngine.Cue(
+                        index = parsed.size,
                         startMs = startMs,
                         endMs = if (endMs > startMs) endMs else startMs + 2500L,
                         text = text
