@@ -68,26 +68,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fullscreenContainer: FrameLayout
     private lateinit var subtitleOverlayText: TextView
     private lateinit var btnExpandPanel: ImageButton
-    private lateinit var controlPanel: LinearLayout
 
-    private lateinit var tabSubtitle: Button
-    private lateinit var tabSync: Button
-    private lateinit var tabApi: Button
-    private lateinit var btnSubtitleOff: Button
-    private lateinit var btnCollapsePanel: Button
+    private lateinit var featureLauncherCard: LinearLayout
+    private lateinit var btnOpenSubtitlePage: Button
+    private lateinit var btnOpenSyncPage: Button
+    private lateinit var btnOpenApiPage: Button
+    private lateinit var btnQuickSubtitleOff: Button
+    private lateinit var btnCloseLauncher: Button
 
-    private lateinit var progressBox: LinearLayout
-    private lateinit var translateProgressBar: ProgressBar
-    private lateinit var translateProgressText: TextView
-
-    private lateinit var sectionSubtitle: LinearLayout
+    private lateinit var pageSubtitle: LinearLayout
+    private lateinit var btnSubtitlePageOff: Button
+    private lateinit var btnBackFromSubtitlePage: Button
     private lateinit var etAnissiaQuery: EditText
+    private lateinit var btnFreeTranslateTitle: Button
     private lateinit var btnAnissiaPopup: Button
     private lateinit var btnPickLocalSubtitle: Button
-    private lateinit var btnTranslateKorean: Button
     private lateinit var tvSubtitleStatus: TextView
 
-    private lateinit var sectionSync: LinearLayout
+    private lateinit var pageSync: LinearLayout
+    private lateinit var btnBackFromSyncPage: Button
     private lateinit var btnSyncMinus1000: Button
     private lateinit var btnSyncMinus100: Button
     private lateinit var btnSyncPlus100: Button
@@ -99,14 +98,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnResetDisplay: Button
     private lateinit var tvSyncInfo: TextView
 
-    private lateinit var sectionApi: LinearLayout
+    private lateinit var pageApi: LinearLayout
+    private lateinit var btnBackFromApiPage: Button
     private lateinit var etGeminiApiKey: EditText
     private lateinit var btnSaveApiKey: Button
+    private lateinit var btnTranslateKorean: Button
+    private lateinit var progressBox: LinearLayout
+    private lateinit var translateProgressBar: ProgressBar
+    private lateinit var translateProgressText: TextView
     private lateinit var tvApiStatus: TextView
 
     private lateinit var anissiaPopupContainer: LinearLayout
     private lateinit var tvAnissiaTitle: TextView
-    private lateinit var btnCloseAnissiaPopup: Button
     private lateinit var anissiaWebView: WebView
 
     private var customView: View? = null
@@ -171,26 +174,25 @@ class MainActivity : AppCompatActivity() {
         subtitleOverlayText = findViewById(R.id.subtitleOverlayText)
         btnExpandPanel = findViewById(R.id.btnExpandPanel)
         btnExpandPanel.setColorFilter(Color.WHITE)
-        controlPanel = findViewById(R.id.controlPanel)
 
-        tabSubtitle = findViewById(R.id.tabSubtitle)
-        tabSync = findViewById(R.id.tabSync)
-        tabApi = findViewById(R.id.tabApi)
-        btnSubtitleOff = findViewById(R.id.btnSubtitleOff)
-        btnCollapsePanel = findViewById(R.id.btnCollapsePanel)
+        featureLauncherCard = findViewById(R.id.featureLauncherCard)
+        btnOpenSubtitlePage = findViewById(R.id.btnOpenSubtitlePage)
+        btnOpenSyncPage = findViewById(R.id.btnOpenSyncPage)
+        btnOpenApiPage = findViewById(R.id.btnOpenApiPage)
+        btnQuickSubtitleOff = findViewById(R.id.btnQuickSubtitleOff)
+        btnCloseLauncher = findViewById(R.id.btnCloseLauncher)
 
-        progressBox = findViewById(R.id.progressBox)
-        translateProgressBar = findViewById(R.id.translateProgressBar)
-        translateProgressText = findViewById(R.id.translateProgressText)
-
-        sectionSubtitle = findViewById(R.id.sectionSubtitle)
+        pageSubtitle = findViewById(R.id.pageSubtitle)
+        btnSubtitlePageOff = findViewById(R.id.btnSubtitlePageOff)
+        btnBackFromSubtitlePage = findViewById(R.id.btnBackFromSubtitlePage)
         etAnissiaQuery = findViewById(R.id.etAnissiaQuery)
+        btnFreeTranslateTitle = findViewById(R.id.btnFreeTranslateTitle)
         btnAnissiaPopup = findViewById(R.id.btnAnissiaPopup)
         btnPickLocalSubtitle = findViewById(R.id.btnPickLocalSubtitle)
-        btnTranslateKorean = findViewById(R.id.btnTranslateKorean)
         tvSubtitleStatus = findViewById(R.id.tvSubtitleStatus)
 
-        sectionSync = findViewById(R.id.sectionSync)
+        pageSync = findViewById(R.id.pageSync)
+        btnBackFromSyncPage = findViewById(R.id.btnBackFromSyncPage)
         btnSyncMinus1000 = findViewById(R.id.btnSyncMinus1000)
         btnSyncMinus100 = findViewById(R.id.btnSyncMinus100)
         btnSyncPlus100 = findViewById(R.id.btnSyncPlus100)
@@ -202,15 +204,41 @@ class MainActivity : AppCompatActivity() {
         btnResetDisplay = findViewById(R.id.btnResetDisplay)
         tvSyncInfo = findViewById(R.id.tvSyncInfo)
 
-        sectionApi = findViewById(R.id.sectionApi)
+        pageApi = findViewById(R.id.pageApi)
+        btnBackFromApiPage = findViewById(R.id.btnBackFromApiPage)
         etGeminiApiKey = findViewById(R.id.etGeminiApiKey)
         btnSaveApiKey = findViewById(R.id.btnSaveApiKey)
+        btnTranslateKorean = findViewById(R.id.btnTranslateKorean)
+        progressBox = findViewById(R.id.progressBox)
+        translateProgressBar = findViewById(R.id.translateProgressBar)
+        translateProgressText = findViewById(R.id.translateProgressText)
         tvApiStatus = findViewById(R.id.tvApiStatus)
 
         anissiaPopupContainer = findViewById(R.id.anissiaPopupContainer)
         tvAnissiaTitle = findViewById(R.id.tvAnissiaTitle)
-        btnCloseAnissiaPopup = findViewById(R.id.btnCloseAnissiaPopup)
         anissiaWebView = findViewById(R.id.anissiaWebView)
+    }
+
+    private fun hideAllPagesAndLauncher() {
+        featureLauncherCard.visibility = View.GONE
+        pageSubtitle.visibility = View.GONE
+        pageSync.visibility = View.GONE
+        pageApi.visibility = View.GONE
+        btnExpandPanel.visibility = View.VISIBLE
+    }
+
+    private fun openLauncherMenu() {
+        hideAllPagesAndLauncher()
+        btnExpandPanel.visibility = View.GONE
+        featureLauncherCard.visibility = View.VISIBLE
+    }
+
+    private fun openFeaturePage(page: String) {
+        featureLauncherCard.visibility = View.GONE
+        pageSubtitle.visibility = if (page == "SUBTITLE") View.VISIBLE else View.GONE
+        pageSync.visibility = if (page == "SYNC") View.VISIBLE else View.GONE
+        pageApi.visibility = if (page == "API") View.VISIBLE else View.GONE
+        btnExpandPanel.visibility = View.GONE
     }
 
     private fun loadSavedPrefs() {
@@ -270,16 +298,12 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val url = request?.url?.toString() ?: return false
-                if (adBlocker.isBlockedUrl(url)) {
-                    return true
-                }
+                if (adBlocker.isBlockedUrl(url)) return true
                 if (AnissiaClient.isAnissiaUrl(url)) {
                     openAnissiaPopup(url)
                     return true
                 }
-                if (adBlocker.isPopupRedirect(url, view?.url)) {
-                    return true
-                }
+                if (adBlocker.isPopupRedirect(url, view?.url)) return true
                 return false
             }
 
@@ -396,9 +420,7 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val url = request?.url?.toString() ?: return false
-                if (adBlocker.isBlockedUrl(url)) {
-                    return true
-                }
+                if (adBlocker.isBlockedUrl(url)) return true
                 if (AnissiaClient.isSubtitleDownloadUrl(url, null, null)) {
                     downloadAndApplySubtitleInMemory(url, null, closePopupAfterLoad = true)
                     return true
@@ -420,7 +442,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 val title = view?.title
                 if (!title.isNullOrBlank()) {
-                    tvAnissiaTitle.text = title
+                    tvAnissiaTitle.text = "$title (뒤로가기로 닫기)"
                 }
             }
 
@@ -431,7 +453,7 @@ class MainActivity : AppCompatActivity() {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
-                    tvAnissiaTitle.text = "애니시아 오류 (${error?.errorCode}): ${error?.description ?: ""}"
+                    tvAnissiaTitle.text = "애니시아 오류 (${error?.errorCode}) - 뒤로가기로 닫기"
                 }
             }
         }
@@ -460,32 +482,59 @@ class MainActivity : AppCompatActivity() {
     private fun ensureOverlayAboveFullscreen() {
         val root = findViewById<FrameLayout>(R.id.rootContainer)
         root.bringChildToFront(subtitleOverlayText)
-        root.bringChildToFront(controlPanel)
+        root.bringChildToFront(featureLauncherCard)
+        root.bringChildToFront(pageSubtitle)
+        root.bringChildToFront(pageSync)
+        root.bringChildToFront(pageApi)
         root.bringChildToFront(btnExpandPanel)
         root.bringChildToFront(anissiaPopupContainer)
     }
 
+    private fun disableSubtitleOnly() {
+        subtitleEngine.setEnabled(false)
+        subtitleOverlayText.visibility = View.GONE
+        tvSubtitleStatus.text = "자막 상태: 꺼짐 (파일 유지)"
+        Toast.makeText(this, "자막 표시를 껐습니다.", Toast.LENGTH_SHORT).show()
+    }
+
     private fun setupControls() {
-        btnExpandPanel.setOnClickListener {
-            btnExpandPanel.visibility = View.GONE
-            controlPanel.visibility = View.VISIBLE
-            selectTab("SUBTITLE")
+        btnExpandPanel.setOnClickListener { openLauncherMenu() }
+        btnCloseLauncher.setOnClickListener { hideAllPagesAndLauncher() }
+
+        btnOpenSubtitlePage.setOnClickListener { openFeaturePage("SUBTITLE") }
+        btnOpenSyncPage.setOnClickListener { openFeaturePage("SYNC") }
+        btnOpenApiPage.setOnClickListener { openFeaturePage("API") }
+
+        btnQuickSubtitleOff.setOnClickListener {
+            disableSubtitleOnly()
+            hideAllPagesAndLauncher()
         }
+        btnSubtitlePageOff.setOnClickListener { disableSubtitleOnly() }
 
-        btnCollapsePanel.setOnClickListener {
-            controlPanel.visibility = View.GONE
-            btnExpandPanel.visibility = View.VISIBLE
-        }
+        btnBackFromSubtitlePage.setOnClickListener { openLauncherMenu() }
+        btnBackFromSyncPage.setOnClickListener { openLauncherMenu() }
+        btnBackFromApiPage.setOnClickListener { openLauncherMenu() }
 
-        tabSubtitle.setOnClickListener { selectTab("SUBTITLE") }
-        tabSync.setOnClickListener { selectTab("SYNC") }
-        tabApi.setOnClickListener { selectTab("API") }
-
-        btnSubtitleOff.setOnClickListener {
-            subtitleEngine.setEnabled(false)
-            subtitleOverlayText.visibility = View.GONE
-            tvSubtitleStatus.text = "자막 상태: 꺼짐 (파일 유지)"
-            Toast.makeText(this, "자막 표시를 껐습니다.", Toast.LENGTH_SHORT).show()
+        btnFreeTranslateTitle.setOnClickListener {
+            val rawQuery = etAnissiaQuery.text.toString().trim()
+            if (rawQuery.isEmpty()) {
+                Toast.makeText(this, "제목이나 단어를 입력하세요.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            tvSubtitleStatus.text = "무료 번역 변환 중..."
+            uiScope.launch {
+                val hasKo = rawQuery.any { it in '\uAC00'..'\uD7A3' }
+                val target = if (hasKo) "en" else "ko"
+                val converted = withContext(Dispatchers.IO) {
+                    AnissiaClient.resolveFreeTranslationSync(rawQuery, target)
+                }
+                etAnissiaQuery.setText(converted)
+                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_LAST_QUERY, converted)
+                    .apply()
+                tvSubtitleStatus.text = "무료 변환 완료: $rawQuery -> $converted"
+            }
         }
 
         btnAnissiaPopup.setOnClickListener {
@@ -495,18 +544,20 @@ class MainActivity : AppCompatActivity() {
                 .putString(KEY_LAST_QUERY, rawQuery)
                 .apply()
 
-            val converted = AnissiaClient.toEnglishSearchQuery(rawQuery)
-            val searchUrl = AnissiaClient.buildSearchUrl(rawQuery)
-            tvAnissiaTitle.text = if (converted.isBlank()) {
-                "애니시아 자막"
-            } else {
-                "애니시아: $rawQuery -> $converted"
+            hideAllPagesAndLauncher()
+            tvSubtitleStatus.text = "애니시아 검색어 준비 중..."
+            uiScope.launch {
+                val searchTerm = withContext(Dispatchers.IO) {
+                    if (rawQuery.isBlank()) "" else AnissiaClient.resolveFreeTranslationSync(rawQuery, "en")
+                }
+                val searchUrl = AnissiaClient.buildSearchUrl(searchTerm)
+                tvAnissiaTitle.text = if (searchTerm.isBlank()) {
+                    "애니시아 (뒤로가기로 닫기)"
+                } else {
+                    "애니시아: $searchTerm (뒤로가기로 닫기)"
+                }
+                openAnissiaPopup(searchUrl)
             }
-            openAnissiaPopup(searchUrl)
-        }
-
-        btnCloseAnissiaPopup.setOnClickListener {
-            closeAnissiaPopup()
         }
 
         btnPickLocalSubtitle.setOnClickListener {
@@ -559,12 +610,6 @@ class MainActivity : AppCompatActivity() {
         btnSaveApiKey.setOnClickListener {
             saveApiKey()
         }
-    }
-
-    private fun selectTab(tab: String) {
-        sectionSubtitle.visibility = if (tab == "SUBTITLE") View.VISIBLE else View.GONE
-        sectionSync.visibility = if (tab == "SYNC") View.VISIBLE else View.GONE
-        sectionApi.visibility = if (tab == "API") View.VISIBLE else View.GONE
     }
 
     private fun openAnissiaPopup(url: String) {
@@ -705,8 +750,8 @@ class MainActivity : AppCompatActivity() {
     private fun startKoreanTranslation() {
         val apiKey = etGeminiApiKey.text.toString().trim()
         if (apiKey.isEmpty()) {
-            selectTab("API")
-            Toast.makeText(this, "API 탭에서 Gemini API 키를 먼저 입력하세요.", Toast.LENGTH_SHORT).show()
+            openFeaturePage("API")
+            Toast.makeText(this, "Gemini API 키를 먼저 입력하세요.", Toast.LENGTH_SHORT).show()
             return
         }
         if (activeCues.isEmpty()) {
@@ -804,9 +849,13 @@ class MainActivity : AppCompatActivity() {
                     customView != null -> {
                         mainWebView.webChromeClient?.onHideCustomView()
                     }
-                    controlPanel.visibility == View.VISIBLE -> {
-                        controlPanel.visibility = View.GONE
-                        btnExpandPanel.visibility = View.VISIBLE
+                    pageSubtitle.visibility == View.VISIBLE ||
+                        pageSync.visibility == View.VISIBLE ||
+                        pageApi.visibility == View.VISIBLE -> {
+                        openLauncherMenu()
+                    }
+                    featureLauncherCard.visibility == View.VISIBLE -> {
+                        hideAllPagesAndLauncher()
                     }
                     mainWebView.canGoBack() -> {
                         mainWebView.goBack()
