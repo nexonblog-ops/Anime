@@ -18,8 +18,6 @@ class GeminiTranslator {
         "gemini-3.1"
     )
 
-    private val prefixStripRegex = Regex("^[A-Za-z0-9\\s.,!?'()\\-:;]+\\s*/\\s*")
-
     suspend fun translateCuesToKorean(
         apiKey: String,
         cues: List<SubtitleEngine.Cue>,
@@ -136,15 +134,15 @@ class GeminiTranslator {
             inputArray.put(item)
         }
 
-        val systemInstruction = """
-            당신은 애니메이션 자막 전문 한국어 번역기입니다.
-            규칙:
-            1. 입력된 자막 배열의 각 항목을 자연스러운 한국어로만 번역하세요.
-            2. 원문(영어/일본어/중국어 등)을 자막에 함께 출력하거나 겹쳐 쓰지 마세요. 순수 한국어 번역문만 반환하세요.
-            3. 일본어 인명은 반드시 [성 + 이름] 순서로 표기하세요 (예: 우치하 이타치, 고죠 사토루, 코쿠토 미키야).
-            4. 여러 줄 자막은 줄바꿈을 유지하세요.
-            5. 반드시 입력 항목 수(${lines.size}개)와 동일한 길이의 JSON 문자열 배열만 반환하세요. 마크다운 코드블록을 쓰지 마세요.
-        """.trimIndent()
+        val systemInstruction = listOf(
+            "당신은 애니메이션 자막 전문 한국어 번역기입니다.",
+            "규칙:",
+            "1. 입력된 자막 배열의 각 항목을 자연스러운 한국어로만 번역하세요.",
+            "2. 원문(영어/일본어/중국어 등)을 자막에 함께 출력하거나 겹쳐 쓰지 마세요. 순수 한국어 번역문만 반환하세요.",
+            "3. 일본어 인명은 반드시 [성 + 이름] 순서로 표기하세요 (예: 우치하 이타치, 고죠 사토루, 코쿠토 미키야).",
+            "4. 여러 줄 자막은 줄바꿈을 유지하세요.",
+            "5. 반드시 입력 항목 수(${lines.size}개)와 동일한 길이의 JSON 문자열 배열만 반환하세요. 마크다운 코드블록을 쓰지 마세요."
+        ).joinToString("\n")
 
         val payload = JSONObject().apply {
             put(
@@ -255,7 +253,17 @@ class GeminiTranslator {
             .replace("\r", "\n")
             .lines()
             .map { line ->
-                line.trim().replace(prefixStripRegex, "")
+                val trimmed = line.trim()
+                val slashIdx = trimmed.indexOf(" / ")
+                if (slashIdx > 0) {
+                    val left = trimmed.substring(0, slashIdx)
+                    val right = trimmed.substring(slashIdx + 3).trim()
+                    val hasKoreanOnLeft = left.any { it in '\uAC00'..'\uD7A3' }
+                    val hasKoreanOnRight = right.any { it in '\uAC00'..'\uD7A3' }
+                    if (!hasKoreanOnLeft && hasKoreanOnRight) right else trimmed
+                } else {
+                    trimmed
+                }
             }
             .filter { it.isNotEmpty() }
             .joinToString("\n")
