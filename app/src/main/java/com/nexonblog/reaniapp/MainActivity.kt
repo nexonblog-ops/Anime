@@ -581,8 +581,14 @@ class MainActivity : AppCompatActivity() {
             if (trimmed.length < 2) return
             webSearchTranslateJob?.cancel()
             webSearchTranslateJob = uiScope.launch {
-                val enTitle = withContext(Dispatchers.IO) {
-                    AnissiaClient.resolveEnglishTitleForSiteSync(trimmed)
+                val enTitle: String = withContext(Dispatchers.IO) {
+                    val match = AnissiaClient.findSubtitleMatchSync(trimmed)
+                    when {
+                        match != null && match.originalSubject.isNotBlank() &&
+                            !AnissiaClient.hasKorean(match.originalSubject) -> match.originalSubject
+                        match != null && !AnissiaClient.hasKorean(match.subject) -> match.subject
+                        else -> trimmed
+                    }
                 }
                 if (enTitle.isNotBlank() && enTitle != trimmed && !AnissiaClient.hasKorean(enTitle)) {
                     applyEnglishSearchOnWebView(trimmed, enTitle)
