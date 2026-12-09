@@ -625,9 +625,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * 현재 재생 중인 동영상/페이지에서 <track> 또는 자막 텍스트·URL을 긁어와 자막 큐로 변환합니다.
-     */
     private fun extractSubtitleFromCurrentVideo() {
         tvSubtitleStatus.text = "동영상 내 자막 추출 중..."
         val targetWebView = findVideoWebView(customView) ?: mainWebView
