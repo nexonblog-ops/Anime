@@ -6,13 +6,11 @@
     android:background="#000000"
     android:fitsSystemWindows="false">
 
-    <!-- 메인 웹뷰 -->
     <WebView
         android:id="@+id/mainWebView"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- 전체화면 컨테이너 -->
     <FrameLayout
         android:id="@+id/fullscreenContainer"
         android:layout_width="match_parent"
@@ -20,7 +18,6 @@
         android:background="#000000"
         android:visibility="gone" />
 
-    <!-- 화면 자막 오버레이 -->
     <TextView
         android:id="@+id/subtitleOverlayText"
         android:layout_width="match_parent"
@@ -44,7 +41,6 @@
         android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- 우하단 '+' 버튼 (한 칸 위 위치 유지) -->
     <ImageButton
         android:id="@+id/btnExpandPanel"
         android:layout_width="60dp"
@@ -56,7 +52,7 @@
         android:contentDescription="기능 메뉴 열기"
         android:src="@android:drawable/ic_input_add" />
 
-    <!-- 0단계: '+' 누를 때 나오는 기능 페이지 선택 런처 -->
+    <!-- '+' 누를 때 나오는 페이지 선택 런처 -->
     <LinearLayout
         android:id="@+id/featureLauncherCard"
         android:layout_width="wrap_content"
@@ -71,14 +67,14 @@
 
         <Button
             android:id="@+id/btnOpenSubtitlePage"
-            android:layout_width="170dp"
+            android:layout_width="175dp"
             android:layout_height="40dp"
-            android:text="1. 자막 · 무료검색"
+            android:text="1. 자막 · 검색 · 추출"
             android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnOpenSyncPage"
-            android:layout_width="170dp"
+            android:layout_width="175dp"
             android:layout_height="40dp"
             android:layout_marginTop="6dp"
             android:text="2. 싱크 · 크기 · 위치"
@@ -86,7 +82,7 @@
 
         <Button
             android:id="@+id/btnOpenApiPage"
-            android:layout_width="170dp"
+            android:layout_width="175dp"
             android:layout_height="40dp"
             android:layout_marginTop="6dp"
             android:text="3. AI 번역 · API"
@@ -94,7 +90,7 @@
 
         <Button
             android:id="@+id/btnQuickSubtitleOff"
-            android:layout_width="170dp"
+            android:layout_width="175dp"
             android:layout_height="38dp"
             android:layout_marginTop="6dp"
             android:text="자막 끄기"
@@ -102,14 +98,14 @@
 
         <Button
             android:id="@+id/btnCloseLauncher"
-            android:layout_width="170dp"
+            android:layout_width="175dp"
             android:layout_height="36dp"
             android:layout_marginTop="6dp"
             android:text="닫기"
             android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- 페이지 1: 자막 및 무료 제목 번역/애니시아 검색 전용 페이지 -->
+    <!-- 페이지 1: 자막 · 영/한 자동검색 · 영상 내 자막 추출 -->
     <LinearLayout
         android:id="@+id/pageSubtitle"
         android:layout_width="match_parent"
@@ -131,7 +127,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="자막 · 무료 애니 검색 페이지"
+                android:text="자막 · 검색 · 추출 페이지"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -164,7 +160,7 @@
                 android:layout_height="40dp"
                 android:layout_weight="1"
                 android:background="#262630"
-                android:hint="애니 제목 (예: 슬라임, 나루토, slime)"
+                android:hint="영문(한글자동번역) 또는 한글 검색"
                 android:inputType="text"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
@@ -173,12 +169,12 @@
                 android:textSize="13sp" />
 
             <Button
-                android:id="@+id/btnFreeTranslateTitle"
+                android:id="@+id/btnAnissiaPopup"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
                 android:layout_marginStart="6dp"
-                android:text="무료변환"
-                android:textSize="11sp" />
+                android:text="자막검색"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -188,11 +184,11 @@
             android:orientation="horizontal">
 
             <Button
-                android:id="@+id/btnAnissiaPopup"
+                android:id="@+id/btnExtractVideoSubtitle"
                 android:layout_width="0dp"
                 android:layout_height="40dp"
                 android:layout_weight="1"
-                android:text="애니시아 창 열기"
+                android:text="영상 자막 추출"
                 android:textSize="12sp" />
 
             <Button
@@ -215,7 +211,7 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- 페이지 2: 싱크 / 글자크기 / 위치 / 리셋 전용 페이지 -->
+    <!-- 페이지 2: 싱크 / 글자크기 / 위치 / 리셋 -->
     <LinearLayout
         android:id="@+id/pageSync"
         android:layout_width="match_parent"
@@ -353,7 +349,7 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- 페이지 3: AI 한국어 번역 및 API 키 전용 페이지 -->
+    <!-- 페이지 3: Gemini AI 한국어 번역 및 API 설정 -->
     <LinearLayout
         android:id="@+id/pageApi"
         android:layout_width="match_parent"
@@ -375,7 +371,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="AI 번역 · API 설정 페이지"
+                android:text="Gemini AI 번역 · API 페이지"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -422,7 +418,7 @@
             android:layout_width="match_parent"
             android:layout_height="40dp"
             android:layout_marginTop="8dp"
-            android:text="자막 AI 한국어 번역 시작"
+            android:text="불러온 자막 Gemini AI 한국어 번역"
             android:textSize="12sp" />
 
         <LinearLayout
@@ -463,7 +459,7 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- 축소형 애니시아 팝업 창 (뒤로가기 버튼으로 닫기) -->
+    <!-- 축소형 애니시아 팝업 창 (뒤로가기 키로 닫기) -->
     <LinearLayout
         android:id="@+id/anissiaPopupContainer"
         android:layout_width="match_parent"
