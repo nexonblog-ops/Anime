@@ -50,8 +50,7 @@
         android:layout_marginBottom="16dp"
         android:background="#CC1E1E24"
         android:contentDescription="컨트롤 패널 열기"
-        android:src="@android:drawable/ic_input_add"
-        android:tint="#FFFFFF" />
+        android:src="@android:drawable/ic_input_add" />
 
     <LinearLayout
         android:id="@+id/controlPanel"
