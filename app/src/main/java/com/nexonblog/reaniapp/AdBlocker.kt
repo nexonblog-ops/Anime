@@ -24,7 +24,9 @@ class AdBlocker {
         "revcontent.com",
         "mgid.com",
         "criteo.com",
-        "scorecardresearch.com"
+        "scorecardresearch.com",
+        "histats.com",
+        "statcounter.com"
     )
 
     private val adPathKeywords = listOf(
@@ -64,6 +66,7 @@ class AdBlocker {
 
         val isMediaOrSubtitle = fullUrl.contains(".m3u8") ||
             fullUrl.contains(".mp4") ||
+            fullUrl.contains(".mpd") ||
             fullUrl.contains(".ts") ||
             fullUrl.contains(".ass") ||
             fullUrl.contains(".srt") ||
@@ -81,15 +84,19 @@ class AdBlocker {
         if (targetUrl.isNullOrBlank()) return true
         if (isBlockedUrl(targetUrl)) return true
 
-        val targetHost = runCatching { Uri.parse(targetUrl).host?.lowercase(Locale.ROOT) }.getOrNull().orEmpty()
-        val currentHost = runCatching { Uri.parse(currentUrl ?: "").host?.lowercase(Locale.ROOT) }.getOrNull().orEmpty()
+        val targetHost = runCatching { Uri.parse(targetUrl).host?.lowercase(Locale.ROOT) }
+            .getOrNull()
+            .orEmpty()
+            .removePrefix("www.")
+        val currentHost = runCatching { Uri.parse(currentUrl ?: "").host?.lowercase(Locale.ROOT) }
+            .getOrNull()
+            .orEmpty()
+            .removePrefix("www.")
 
         if (targetHost.contains("anissia.net")) return false
-        if (currentHost.isNotBlank() && targetHost.isNotBlank() && targetHost != currentHost) {
-            if (!targetHost.contains("reanime")) {
-                return true
-            }
-        }
-        return false
+        if (currentHost.isBlank() || targetHost.isBlank()) return false
+
+        // 영상 재생기나 CDN 도메인은 막지 않고, 명확한 광고/팝업 도메인만 차단
+        return blockedHosts.any { targetHost == it || targetHost.endsWith(".$it") }
     }
 }
