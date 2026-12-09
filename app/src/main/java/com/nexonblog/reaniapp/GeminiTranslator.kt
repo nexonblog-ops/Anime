@@ -31,6 +31,7 @@ class GeminiTranslator {
         val result = ArrayList<SubtitleEngine.Cue>(cues.size)
         val total = cues.size
         var activeModel = preferredModels.first()
+        var fallbackChunkCount = 0
 
         onProgress(0, "번역 준비 중 ($activeModel)...")
 
@@ -39,12 +40,17 @@ class GeminiTranslator {
             val endIdx = minOf(startIdx + batchSize, total)
             val chunk = cues.subList(startIdx, endIdx)
 
-            val translatedTexts = translateChunkWithFallback(
-                apiKey = cleanKey,
-                lines = chunk.map { it.text },
-                initialModel = activeModel,
-                onModelSwitched = { switchedTo -> activeModel = switchedTo }
-            )
+            val translatedTexts = try {
+                translateChunkWithFallback(
+                    apiKey = cleanKey,
+                    lines = chunk.map { it.text },
+                    initialModel = activeModel,
+                    onModelSwitched = { switchedTo -> activeModel = switchedTo }
+                )
+            } catch (_: Exception) {
+                fallbackChunkCount++
+                chunk.map { it.text }
+            }
 
             for (i in chunk.indices) {
                 val original = chunk[i]
@@ -52,19 +58,25 @@ class GeminiTranslator {
                     .let(::sanitizeKoreanSubtitle)
                     .ifBlank { original.text }
 
-                result.add(
-                    original.copy(text = koText)
-                )
+                result.add(original.copy(text = koText))
             }
 
             startIdx = endIdx
             val percent = ((result.size.toFloat() / total.toFloat()) * 100f)
                 .toInt()
                 .coerceIn(1, 100)
-            onProgress(percent, "한국어 자막 번역 중... ${result.size}/$total ($percent%)")
+            onProgress(
+                percent,
+                "한국어 자막 번역 중... ${result.size}/$total ($percent\%) [$activeModel]"
+            )
         }
 
-        onProgress(100, "번역 완료 (100%)")
+        val doneMsg = if (fallbackChunkCount > 0) {
+            "번역 완료 (100%, 일부 구간 원문 유지: $fallbackChunkCount)"
+        } else {
+            "번역 완료 (100%, $activeModel)"
+        }
+        onProgress(100, doneMsg)
         result
     }
 
@@ -83,14 +95,19 @@ class GeminiTranslator {
 
         var lastError: Exception? = null
         for (model in orderedModels) {
-            try {
-                val translated = callGeminiApi(apiKey, model, lines)
-                if (model != initialModel) {
-                    onModelSwitched(model)
+            for (attempt in 1..2) {
+                try {
+                    val translated = callGeminiApi(apiKey, model, lines)
+                    if (model != initialModel) {
+                        onModelSwitched(model)
+                    }
+                    return translated
+                } catch (e: Exception) {
+                    lastError = e
+                    if (attempt < 2) {
+                        Thread.sleep(600L)
+                    }
                 }
-                return translated
-            } catch (e: Exception) {
-                lastError = e
             }
         }
 
@@ -98,7 +115,8 @@ class GeminiTranslator {
     }
 
     private fun callGeminiApi(apiKey: String, model: String, lines: List<String>): List<String> {
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+        val endpoint =
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val url = URL(endpoint)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -163,7 +181,7 @@ class GeminiTranslator {
             }
 
             if (code !in 200..299) {
-                throw IllegalStateException("HTTP $code ($model):$rawResponse")
+                throw IllegalStateException("HTTP $code ($model): $rawResponse")
             }
 
             val root = JSONObject(rawResponse)
@@ -190,7 +208,7 @@ class GeminiTranslator {
                 .removeSuffix("```")
                 .trim()
 
-            val parsedArray = JSONArray(cleanedJson)
+            val parsedArray = extractStringJsonArray(cleanedJson, lines.size)
             val outList = ArrayList<String>(parsedArray.length())
             for (i in 0 until parsedArray.length()) {
                 outList.add(parsedArray.optString(i, lines.getOrElse(i) { "" }))
@@ -204,6 +222,29 @@ class GeminiTranslator {
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun extractStringJsonArray(rawJson: String, expectedSize: Int): JSONArray {
+        val trimmed = rawJson.trim()
+        if (trimmed.startsWith("[")) {
+            return JSONArray(trimmed)
+        }
+        if (trimmed.startsWith("{")) {
+            val obj = JSONObject(trimmed)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val arr = obj.optJSONArray(keys.next())
+                if (arr != null && arr.length() == expectedSize) {
+                    return arr
+                }
+            }
+        }
+        val arrayStart = trimmed.indexOf('[')
+        val arrayEnd = trimmed.lastIndexOf(']')
+        if (arrayStart >= 0 && arrayEnd > arrayStart) {
+            return JSONArray(trimmed.substring(arrayStart, arrayEnd + 1))
+        }
+        throw IllegalStateException("JSON 배열 파싱 실패")
     }
 
     private fun sanitizeKoreanSubtitle(raw: String): String {
