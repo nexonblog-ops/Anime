@@ -2,7 +2,6 @@ package com.nexonblog.reaniapp
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.net.Uri
@@ -16,7 +15,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
-import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -170,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         fullscreenContainer = findViewById(R.id.fullscreenContainer)
         subtitleOverlayText = findViewById(R.id.subtitleOverlayText)
         btnExpandPanel = findViewById(R.id.btnExpandPanel)
+        btnExpandPanel.setColorFilter(Color.WHITE)
         controlPanel = findViewById(R.id.controlPanel)
 
         tabSubtitle = findViewById(R.id.tabSubtitle)
@@ -287,11 +286,7 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): WebResourceResponse? {
                 if (request != null && adBlocker.isBlockedRequest(request)) {
-                    return WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        "".byteInputStream()
-                    )
+                    return WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
                 }
                 return super.shouldInterceptRequest(view, request)
             }
@@ -357,7 +352,7 @@ class MainActivity : AppCompatActivity() {
                 customViewCallback?.onCustomViewHidden()
                 customViewCallback = null
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                ensureOverlayAboveMain()
+                ensureOverlayAboveFullscreen()
             }
         }
 
@@ -429,10 +424,6 @@ class MainActivity : AppCompatActivity() {
         root.bringChildToFront(controlPanel)
         root.bringChildToFront(btnExpandPanel)
         root.bringChildToFront(anissiaPopupContainer)
-    }
-
-    private fun ensureOverlayAboveMain() {
-        ensureOverlayAboveFullscreen()
     }
 
     private fun setupControls() {
@@ -591,9 +582,10 @@ class MainActivity : AppCompatActivity() {
         closePopupAfterLoad: Boolean = false
     ) {
         tvSubtitleStatus.text = "자막 메모리 수신 중..."
+        val cookieHeader = CookieManager.getInstance().getCookie(url)
         uiScope.launch {
             val pair = withContext(Dispatchers.IO) {
-                val bytes = fetchBytesToMemory(url)
+                val bytes = fetchBytesToMemory(url, cookieHeader)
                 val fileName = extractFileName(contentDisposition, url)
                 val track = AnissiaClient.parseDownloadedBytes(bytes, fileName, subtitleEngine)
                 fileName to track
@@ -617,7 +609,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun fetchBytesToMemory(targetUrl: String): ByteArray {
+    private fun fetchBytesToMemory(targetUrl: String, cookieHeader: String?): ByteArray {
         val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15000
@@ -625,6 +617,9 @@ class MainActivity : AppCompatActivity() {
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Mozilla/5.0")
             setRequestProperty("Referer", AnissiaClient.BASE_URL)
+            if (!cookieHeader.isNullOrBlank()) {
+                setRequestProperty("Cookie", cookieHeader)
+            }
         }
         return try {
             conn.inputStream.use { input ->
@@ -717,18 +712,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateSubtitleOverlay() {
-        val activeWebView = if (fullscreenContainer.visibility == View.VISIBLE) {
-            fullscreenContainer.findViewById<WebView>(R.id.mainWebView) ?: mainWebView
-        } else {
-            mainWebView
-        }
-
         if (!subtitleEngine.settings.enabled || activeCues.isEmpty()) {
             subtitleOverlayText.visibility = View.GONE
             return
         }
 
-        activeWebView.evaluateJavascript(
+        val targetWebView = findVideoWebView(customView) ?: mainWebView
+        targetWebView.evaluateJavascript(
             "(function(){var v=document.querySelector('video');return v?Math.floor(v.currentTime*1000):-1;})()"
         ) { raw ->
             val parsedMs = raw?.trim()?.toLongOrNull()
@@ -749,6 +739,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun findVideoWebView(view: View?): WebView? {
+        if (view == null) return null
+        if (view is WebView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val found = findVideoWebView(view.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
     private fun setupBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -765,43 +767,4 @@ class MainActivity : AppCompatActivity() {
                     }
                     controlPanel.visibility == View.VISIBLE -> {
                         controlPanel.visibility = View.GONE
-                        btnExpandPanel.visibility = View.VISIBLE
-                    }
-                    mainWebView.canGoBack() -> {
-                        mainWebView.goBack()
-                    }
-                    else -> {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                    }
-                }
-            }
-        })
-    }
-
-    override fun onResume() {
-        super.onResume()
-        mainWebView.onResume()
-        if (anissiaPopupContainer.visibility == View.VISIBLE) {
-            anissiaWebView.onResume()
-        }
-        tickHandler.removeCallbacks(tickRunnable)
-        tickHandler.post(tickRunnable)
-    }
-
-    override fun onPause() {
-        tickHandler.removeCallbacks(tickRunnable)
-        mainWebView.onPause()
-        anissiaWebView.onPause()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        tickHandler.removeCallbacks(tickRunnable)
-        translationJob?.cancel()
-        uiScope.cancel()
-        mainWebView.destroy()
-        anissiaWebView.destroy()
-        super.onDestroy()
-    }
-}
+                        btnExpandPanel
