@@ -67,18 +67,21 @@ object AnissiaClient {
         return host == "anissia.net" || host.endsWith(".anissia.net")
     }
 
-    fun isSubtitleDownloadUrl(url: String?, mimeType: String?, contentDisposition: String?): Boolean {
-        val combined = "${url.orEmpty()} ${mimeType.orEmpty()}${contentDisposition.orEmpty()}".lowercase(Locale.ROOT)
-        return combined.endsWith(".ass") ||
-            combined.endsWith(".srt") ||
-            combined.endsWith(".smi") ||
-            combined.endsWith(".zip") ||
-            combined.contains(".ass") ||
+    fun isSubtitleDownloadUrl(
+        url: String?,
+        mimeType: String?,
+        contentDisposition: String?
+    ): Boolean {
+        val combined = "${url.orEmpty()} ${mimeType.orEmpty()}${contentDisposition.orEmpty()}"
+            .lowercase(Locale.ROOT)
+        return combined.contains(".ass") ||
             combined.contains(".srt") ||
             combined.contains(".smi") ||
             combined.contains(".zip") ||
+            combined.contains("attachment") ||
             combined.contains("subtitle") ||
-            combined.contains("anissia.net/sub")
+            combined.contains("anissia.net/sub") ||
+            combined.contains("download")
     }
 
     fun parseDownloadedBytes(
