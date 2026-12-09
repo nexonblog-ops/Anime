@@ -44,6 +44,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -66,10 +68,11 @@ class MainActivity : AppCompatActivity() {
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var translationJob: Job? = null
     private var webSearchTranslateJob: Job? = null
-    private var lastTranslatedKoQuery: String = ""
 
     private var autoHideEnabled: Boolean = true
     private var autoHideSeconds: Int = 5
+
+    private val interceptedSubtitleUrls = LinkedHashSet<String>()
 
     private lateinit var mainWebView: WebView
     private lateinit var fullscreenContainer: FrameLayout
@@ -82,11 +85,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTab3Api: Button
     private lateinit var btnClosePanel: Button
 
-    private lateinit var btnToggleAutoHide: Button
-    private lateinit var btnAutoHideMinus: Button
-    private lateinit var tvAutoHideSec: TextView
-    private lateinit var btnAutoHidePlus: Button
-
     private lateinit var tab1Content: LinearLayout
     private lateinit var btnPickLocalSubtitle: Button
     private lateinit var btnAnissiaPopup: Button
@@ -98,15 +96,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvSubtitleStatus: TextView
 
     private lateinit var tab2Content: LinearLayout
-    private lateinit var btnResetSync: Button
+    private lateinit var tvResetSyncLabel: TextView
     private lateinit var btnSyncMinus100: Button
     private lateinit var btnSyncPlus100: Button
     private lateinit var btnSyncMinus1000: Button
     private lateinit var btnSyncPlus1000: Button
-    private lateinit var btnResetFontSize: Button
+    private lateinit var tvResetFontSizeLabel: TextView
     private lateinit var btnFontSmaller: Button
     private lateinit var btnFontBigger: Button
-    private lateinit var btnResetFontPos: Button
+    private lateinit var tvResetFontPosLabel: TextView
     private lateinit var btnPosUp: Button
     private lateinit var btnPosDown: Button
     private lateinit var tvSyncInfo: TextView
@@ -114,6 +112,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tab3Content: LinearLayout
     private lateinit var etGeminiApiKey: EditText
     private lateinit var btnSaveApiKey: Button
+    private lateinit var btnToggleAutoHide: Button
+    private lateinit var btnAutoHideMinus: Button
+    private lateinit var tvAutoHideSec: TextView
+    private lateinit var btnAutoHidePlus: Button
 
     private lateinit var anissiaPopupContainer: LinearLayout
     private lateinit var tvAnissiaTitle: TextView
@@ -217,11 +219,6 @@ class MainActivity : AppCompatActivity() {
         btnTab3Api = findViewById(R.id.btnTab3Api)
         btnClosePanel = findViewById(R.id.btnClosePanel)
 
-        btnToggleAutoHide = findViewById(R.id.btnToggleAutoHide)
-        btnAutoHideMinus = findViewById(R.id.btnAutoHideMinus)
-        tvAutoHideSec = findViewById(R.id.tvAutoHideSec)
-        btnAutoHidePlus = findViewById(R.id.btnAutoHidePlus)
-
         tab1Content = findViewById(R.id.tab1Content)
         btnPickLocalSubtitle = findViewById(R.id.btnPickLocalSubtitle)
         btnAnissiaPopup = findViewById(R.id.btnAnissiaPopup)
@@ -233,15 +230,15 @@ class MainActivity : AppCompatActivity() {
         tvSubtitleStatus = findViewById(R.id.tvSubtitleStatus)
 
         tab2Content = findViewById(R.id.tab2Content)
-        btnResetSync = findViewById(R.id.btnResetSync)
+        tvResetSyncLabel = findViewById(R.id.tvResetSyncLabel)
         btnSyncMinus100 = findViewById(R.id.btnSyncMinus100)
         btnSyncPlus100 = findViewById(R.id.btnSyncPlus100)
         btnSyncMinus1000 = findViewById(R.id.btnSyncMinus1000)
         btnSyncPlus1000 = findViewById(R.id.btnSyncPlus1000)
-        btnResetFontSize = findViewById(R.id.btnResetFontSize)
+        tvResetFontSizeLabel = findViewById(R.id.tvResetFontSizeLabel)
         btnFontSmaller = findViewById(R.id.btnFontSmaller)
         btnFontBigger = findViewById(R.id.btnFontBigger)
-        btnResetFontPos = findViewById(R.id.btnResetFontPos)
+        tvResetFontPosLabel = findViewById(R.id.tvResetFontPosLabel)
         btnPosUp = findViewById(R.id.btnPosUp)
         btnPosDown = findViewById(R.id.btnPosDown)
         tvSyncInfo = findViewById(R.id.tvSyncInfo)
@@ -249,6 +246,10 @@ class MainActivity : AppCompatActivity() {
         tab3Content = findViewById(R.id.tab3Content)
         etGeminiApiKey = findViewById(R.id.etGeminiApiKey)
         btnSaveApiKey = findViewById(R.id.btnSaveApiKey)
+        btnToggleAutoHide = findViewById(R.id.btnToggleAutoHide)
+        btnAutoHideMinus = findViewById(R.id.btnAutoHideMinus)
+        tvAutoHideSec = findViewById(R.id.tvAutoHideSec)
+        btnAutoHidePlus = findViewById(R.id.btnAutoHidePlus)
 
         anissiaPopupContainer = findViewById(R.id.anissiaPopupContainer)
         tvAnissiaTitle = findViewById(R.id.tvAnissiaTitle)
@@ -352,6 +353,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun recordSubtitleUrlIfMatched(url: String) {
+        val lower = url.lowercase(Locale.ROOT)
+        if (lower.contains(".vtt") || lower.contains(".srt") || lower.contains(".ass") ||
+            lower.contains("/sub") || lower.contains("subtitle")
+        ) {
+            interceptedSubtitleUrls.add(url)
+        }
+    }
+
     @SuppressLint("JavascriptInterface")
     private fun setupMainWebView() {
         configureCommonWebSettings(mainWebView, supportMultipleWindows = true)
@@ -377,8 +387,11 @@ class MainActivity : AppCompatActivity() {
                 view: WebView?,
                 request: WebResourceRequest?
             ): WebResourceResponse? {
-                if (request != null && adBlocker.isBlockedRequest(request)) {
-                    return WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
+                if (request != null) {
+                    if (adBlocker.isBlockedRequest(request)) {
+                        return WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
+                    }
+                    recordSubtitleUrlIfMatched(request.url.toString())
                 }
                 return super.shouldInterceptRequest(view, request)
             }
@@ -478,6 +491,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 리애니 웹페이지 검색창에 한글 입력 시 타이핑 종료 후 영문/로마자 검색어로 치환 및 검색 실행
+     */
     private fun injectKoreanSearchWatcher(webView: WebView?) {
         webView ?: return
         val js = """
@@ -521,7 +537,7 @@ class MainActivity : AppCompatActivity() {
                                 window.ReaniBridge.onKoreanSearchInput(latest);
                             }
                         }
-                    }, 650);
+                    }, 600);
                 }, true);
 
                 window.__reaniApplyTranslatedQuery = function(enTitle) {
@@ -554,24 +570,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyEnglishSearchOnWebView(koQuery: String, enTitle: String) {
-        val escapedEn = org.json.JSONArray(listOf(enTitle)).getString(0)
+        val escapedEn = JSONArray(listOf(enTitle)).getString(0)
         val js = "if(window.__reaniApplyTranslatedQuery){window.__reaniApplyTranslatedQuery(\"$escapedEn\");}"
         mainWebView.evaluateJavascript(js, null)
-        tvSubtitleStatus.text = "한글->영문 검색: $koQuery -> $enTitle"
+        tvSubtitleStatus.text = "한글->영문 변환: $koQuery -> $enTitle"
     }
 
     private inner class KoreanWebSearchBridge {
         @JavascriptInterface
         fun onKoreanSearchInput(koQuery: String) {
             val trimmed = koQuery.trim()
-            if (trimmed.length < 2 || trimmed == lastTranslatedKoQuery) return
+            if (trimmed.length < 2) return
             webSearchTranslateJob?.cancel()
             webSearchTranslateJob = uiScope.launch {
                 val enTitle = withContext(Dispatchers.IO) {
                     AnissiaClient.resolveEnglishTitleForSiteSync(trimmed)
                 }
                 if (enTitle.isNotBlank() && enTitle != trimmed && !AnissiaClient.hasKorean(enTitle)) {
-                    lastTranslatedKoQuery = trimmed
                     applyEnglishSearchOnWebView(trimmed, enTitle)
                 }
             }
@@ -671,6 +686,91 @@ class MainActivity : AppCompatActivity() {
         btnTab2Sync.setOnClickListener { selectTab(2) }
         btnTab3Api.setOnClickListener { selectTab(3) }
 
+        btnPickLocalSubtitle.setOnClickListener {
+            resetAutoHideTimer()
+            pickSubtitleLauncher.launch(arrayOf("*/*"))
+        }
+        btnAnissiaPopup.setOnClickListener {
+            closeBottomPanel()
+            tvAnissiaTitle.text = "애니시아 (뒤로가기로 닫기)"
+            openAnissiaPopup(AnissiaClient.BASE_URL)
+        }
+        btnTranslateKorean.setOnClickListener {
+            resetAutoHideTimer()
+            interceptVideoSubtitleAndTranslate()
+        }
+        btnSubtitleOff.setOnClickListener {
+            resetAutoHideTimer()
+            disableSubtitleOnly()
+        }
+
+        // 글자 클릭 시 기본값 초기화
+        tvResetSyncLabel.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustSync(-subtitleEngine.settings.syncOffsetMs)
+            applyDisplaySettingsToUi()
+            Toast.makeText(this, "싱크 기본값 (+0.0s)", Toast.LENGTH_SHORT).show()
+        }
+        tvResetFontSizeLabel.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustFontSize(18f - subtitleEngine.settings.fontSizeSp)
+            applyDisplaySettingsToUi()
+            Toast.makeText(this, "글자크기 기본값 (18sp)", Toast.LENGTH_SHORT).show()
+        }
+        tvResetFontPosLabel.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustBottomMargin(48 - subtitleEngine.settings.bottomMarginDp)
+            applyDisplaySettingsToUi()
+            Toast.makeText(this, "글자위치 기본값 (48dp)", Toast.LENGTH_SHORT).show()
+        }
+
+        btnSyncMinus100.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustSync(-100L)
+            applyDisplaySettingsToUi()
+        }
+        btnSyncPlus100.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustSync(+100L)
+            applyDisplaySettingsToUi()
+        }
+        btnSyncMinus1000.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustSync(-1000L)
+            applyDisplaySettingsToUi()
+        }
+        btnSyncPlus1000.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustSync(+1000L)
+            applyDisplaySettingsToUi()
+        }
+
+        btnFontSmaller.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustFontSize(-2f)
+            applyDisplaySettingsToUi()
+        }
+        btnFontBigger.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustFontSize(+2f)
+            applyDisplaySettingsToUi()
+        }
+
+        btnPosUp.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustBottomMargin(+16)
+            applyDisplaySettingsToUi()
+        }
+        btnPosDown.setOnClickListener {
+            resetAutoHideTimer()
+            subtitleEngine.adjustBottomMargin(-16)
+            applyDisplaySettingsToUi()
+        }
+
+        btnSaveApiKey.setOnClickListener {
+            resetAutoHideTimer()
+            saveApiKey()
+        }
         btnToggleAutoHide.setOnClickListener {
             autoHideEnabled = !autoHideEnabled
             saveAutoHidePrefs()
@@ -693,92 +793,176 @@ class MainActivity : AppCompatActivity() {
             }
             resetAutoHideTimer()
         }
+    }
 
-        btnPickLocalSubtitle.setOnClickListener {
-            resetAutoHideTimer()
-            pickSubtitleLauncher.launch(arrayOf("*/*"))
-        }
-        btnAnissiaPopup.setOnClickListener {
-            closeBottomPanel()
-            tvAnissiaTitle.text = "애니시아 (뒤로가기로 닫기)"
-            openAnissiaPopup(AnissiaClient.BASE_URL)
-        }
-        btnTranslateKorean.setOnClickListener {
-            resetAutoHideTimer()
-            startKoreanTranslation()
-        }
-        btnSubtitleOff.setOnClickListener {
-            resetAutoHideTimer()
-            disableSubtitleOnly()
+    /**
+     * 재생 중인 동영상에서 자막을 가로챈 뒤 Gemini AI로 한국어 번역
+     */
+    private fun interceptVideoSubtitleAndTranslate() {
+        val apiKey = etGeminiApiKey.text.toString().trim()
+        if (apiKey.isEmpty()) {
+            openBottomPanel(3)
+            Toast.makeText(this, "3.API 탭에서 API 코드를 먼저 입력하세요.", Toast.LENGTH_SHORT).show()
+            return
         }
 
-        btnResetSync.setOnClickListener {
-            resetAutoHideTimer()
-            val deltaToZero = -subtitleEngine.settings.syncOffsetMs
-            subtitleEngine.adjustSync(deltaToZero)
-            applyDisplaySettingsToUi()
-            Toast.makeText(this, "싱크 초기화 (+0.0s)", Toast.LENGTH_SHORT).show()
+        tvSubtitleStatus.text = "재생 중인 영상 자막 가로채는 중..."
+        val targetWebView = findVideoWebView(customView) ?: mainWebView
+
+        val jsExtract = """
+            (function() {
+                var result = { cues: [], urls: [] };
+                var videos = Array.from(document.querySelectorAll('video'));
+                videos.forEach(function(v) {
+                    if (v.textTracks) {
+                        for (var i = 0; i < v.textTracks.length; i++) {
+                            var tr = v.textTracks[i];
+                            try { tr.mode = 'hidden'; } catch(e) {}
+                            if (tr.cues) {
+                                for (var j = 0; j < tr.cues.length; j++) {
+                                    var c = tr.cues[j];
+                                    result.cues.push({
+                                        startMs: Math.floor((c.startTime || 0) * 1000),
+                                        endMs: Math.floor((c.endTime || 0) * 1000),
+                                        text: String(c.text || '')
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    Array.from(v.querySelectorAll('track')).forEach(function(t) {
+                        if (t.src) result.urls.push(t.src);
+                    });
+                });
+                Array.from(document.querySelectorAll('track[src]')).forEach(function(t) {
+                    if (t.src) result.urls.push(t.src);
+                });
+                return JSON.stringify(result);
+            })();
+        """.trimIndent()
+
+        targetWebView.evaluateJavascript(jsExtract) { rawJson ->
+            uiScope.launch {
+                val interceptedCues = withContext(Dispatchers.IO) {
+                    val list = ArrayList<SubtitleEngine.Cue>()
+                    val decoded = parseJsStringResult(rawJson)
+                    if (!decoded.isNullOrBlank()) {
+                        list.addAll(parseExtractedSubtitleJson(decoded))
+                    }
+                    if (list.isEmpty()) {
+                        for (subUrl in interceptedSubtitleUrls.reversed()) {
+                            val bytes = runCatching { fetchBytesToMemory(subUrl, null) }.getOrNull() ?: continue
+                            val track = subtitleEngine.parseBytesInMemory(bytes, subUrl)
+                            if (track != null && track.cues.isNotEmpty()) {
+                                list.addAll(track.cues)
+                                break
+                            }
+                        }
+                    }
+                    list
+                }
+
+                val cuesToTranslate = if (interceptedCues.isNotEmpty()) {
+                    applySubtitleTrack("영상가로채기자막", interceptedCues, translated = false)
+                    interceptedCues
+                } else if (activeCues.isNotEmpty()) {
+                    activeCues
+                } else {
+                    tvSubtitleStatus.text = "영상에서 가로챌 자막이 없습니다."
+                    Toast.makeText(
+                        this@MainActivity,
+                        "재생 중인 영상에서 자막을 찾지 못했습니다.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+
+                runKoreanTranslationOnCues(apiKey, currentSubtitleTitle.ifBlank { "영상자막" }, cuesToTranslate)
+            }
         }
-        btnSyncMinus100.setOnClickListener {
-            resetAutoHideTimer()
-            subtitleEngine.adjustSync(-100L)
-            applyDisplaySettingsToUi()
+    }
+
+    private fun parseJsStringResult(raw: String?): String? {
+        if (raw.isNullOrBlank() || raw == "null") return null
+        return runCatching {
+            JSONArray("[$raw]").optString(0, "")
+        }.getOrElse { raw.trim('"') }
+    }
+
+    private fun parseExtractedSubtitleJson(jsonStr: String): List<SubtitleEngine.Cue> {
+        val root = JSONObject(jsonStr)
+        val cuesArr = root.optJSONArray("cues") ?: JSONArray()
+        val parsed = ArrayList<SubtitleEngine.Cue>()
+
+        for (i in 0 until cuesArr.length()) {
+            val item = cuesArr.optJSONObject(i) ?: continue
+            val startMs = item.optLong("startMs", 0L)
+            val endMs = item.optLong("endMs", startMs + 2500L)
+            val text = item.optString("text", "").trim()
+            if (text.isNotEmpty()) {
+                parsed.add(
+                    SubtitleEngine.Cue(
+                        index = parsed.size,
+                        startMs = startMs,
+                        endMs = if (endMs > startMs) endMs else startMs + 2500L,
+                        text = text
+                    )
+                )
+            }
         }
-        btnSyncPlus100.setOnClickListener {
-            resetAutoHideTimer()
-            subtitleEngine.adjustSync(+100L)
-            applyDisplaySettingsToUi()
-        }
-        btnSyncMinus1000.setOnClickListener {
-            resetAutoHideTimer()
-            subtitleEngine.adjustSync(-1000L)
-            applyDisplaySettingsToUi()
-        }
-        btnSyncPlus1000.setOnClickListener {
-            resetAutoHideTimer()
-            subtitleEngine.adjustSync(+1000L)
-            applyDisplaySettingsToUi()
+        if (parsed.isNotEmpty()) {
+            return parsed.sortedBy { it.startMs }
         }
 
-        btnResetFontSize.setOnClickListener {
-            resetAutoHideTimer()
-            val diff = 18f - subtitleEngine.settings.fontSizeSp
-            subtitleEngine.adjustFontSize(diff)
-            applyDisplaySettingsToUi()
-            Toast.makeText(this, "글자크기 초기화 (18sp)", Toast.LENGTH_SHORT).show()
+        val urlsArr = root.optJSONArray("urls") ?: JSONArray()
+        for (i in 0 until urlsArr.length()) {
+            val trackUrl = urlsArr.optString(i, "").trim()
+            if (trackUrl.isNotEmpty()) {
+                val bytes = runCatching { fetchBytesToMemory(trackUrl, null) }.getOrNull() ?: continue
+                val track = subtitleEngine.parseBytesInMemory(bytes, trackUrl)
+                if (track != null && track.cues.isNotEmpty()) {
+                    return track.cues
+                }
+            }
         }
-        btnFontSmaller.setOnClickListener {
-            resetAutoHideTimer()
-            subtitleEngine.adjustFontSize(-2f)
-            applyDisplaySettingsToUi()
-        }
-        btnFontBigger.setOnClickListener {
-            resetAutoHideTimer()
-            subtitleEngine.adjustFontSize(+2f)
-            applyDisplaySettingsToUi()
-        }
+        return emptyList()
+    }
 
-        btnResetFontPos.setOnClickListener {
-            resetAutoHideTimer()
-            val diff = 48 - subtitleEngine.settings.bottomMarginDp
-            subtitleEngine.adjustBottomMargin(diff)
-            applyDisplaySettingsToUi()
-            Toast.makeText(this, "글자위치 초기화 (48dp)", Toast.LENGTH_SHORT).show()
-        }
-        btnPosUp.setOnClickListener {
-            resetAutoHideTimer()
-            subtitleEngine.adjustBottomMargin(+16)
-            applyDisplaySettingsToUi()
-        }
-        btnPosDown.setOnClickListener {
-            resetAutoHideTimer()
-            subtitleEngine.adjustBottomMargin(-16)
-            applyDisplaySettingsToUi()
-        }
+    private fun runKoreanTranslationOnCues(
+        apiKey: String,
+        sourceTitle: String,
+        sourceCues: List<SubtitleEngine.Cue>
+    ) {
+        translationJob?.cancel()
+        progressBox.visibility = View.VISIBLE
+        translateProgressBar.progress = 0
+        translateProgressText.text = "0%"
+        btnTranslateKorean.isEnabled = false
 
-        btnSaveApiKey.setOnClickListener {
-            resetAutoHideTimer()
-            saveApiKey()
+        translationJob = uiScope.launch {
+            try {
+                val translatedCues = geminiTranslator.translateCuesToKorean(
+                    apiKey = apiKey,
+                    cues = sourceCues,
+                    batchSize = 20
+                ) { percent, statusText ->
+                    runOnUiThread {
+                        translateProgressBar.progress = percent
+                        translateProgressText.text = "$percent%"
+                        tvSubtitleStatus.text = statusText
+                    }
+                }
+                applySubtitleTrack(sourceTitle, translatedCues, translated = true)
+            } catch (e: Exception) {
+                tvSubtitleStatus.text = "번역 오류: ${e.message ?: "실패"}"
+                Toast.makeText(
+                    this@MainActivity,
+                    "번역 실패: ${e.message ?: "오류"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                btnTranslateKorean.isEnabled = true
+            }
         }
     }
 
@@ -915,54 +1099,6 @@ class MainActivity : AppCompatActivity() {
         tvSubtitleStatus.text = "적용됨 $tag $title (${cues.size}줄)"
         Toast.makeText(this, "자막 적용 완료: $title", Toast.LENGTH_SHORT).show()
         updateSubtitleOverlay()
-    }
-
-    private fun startKoreanTranslation() {
-        val apiKey = etGeminiApiKey.text.toString().trim()
-        if (apiKey.isEmpty()) {
-            openBottomPanel(3)
-            Toast.makeText(this, "3.API 탭에서 API 코드를 먼저 입력하세요.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (activeCues.isEmpty()) {
-            Toast.makeText(this, "먼저 자막을 업로드하거나 불러오세요.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        translationJob?.cancel()
-        progressBox.visibility = View.VISIBLE
-        translateProgressBar.progress = 0
-        translateProgressText.text = "0%"
-        btnTranslateKorean.isEnabled = false
-
-        val sourceCues = activeCues
-        val sourceTitle = currentSubtitleTitle
-
-        translationJob = uiScope.launch {
-            try {
-                val translatedCues = geminiTranslator.translateCuesToKorean(
-                    apiKey = apiKey,
-                    cues = sourceCues,
-                    batchSize = 20
-                ) { percent, statusText ->
-                    runOnUiThread {
-                        translateProgressBar.progress = percent
-                        translateProgressText.text = "$percent%"
-                        tvSubtitleStatus.text = statusText
-                    }
-                }
-                applySubtitleTrack(sourceTitle, translatedCues, translated = true)
-            } catch (e: Exception) {
-                tvSubtitleStatus.text = "번역 오류: ${e.message ?: "실패"}"
-                Toast.makeText(
-                    this@MainActivity,
-                    "번역 실패: ${e.message ?: "오류"}",
-                    Toast.LENGTH_LONG
-                ).show()
-            } finally {
-                btnTranslateKorean.isEnabled = true
-            }
-        }
     }
 
     private fun updateSubtitleOverlay() {
