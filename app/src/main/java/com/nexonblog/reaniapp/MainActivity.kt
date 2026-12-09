@@ -43,12 +43,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.StandardCharsets
 import java.util.Locale
+import kotlin.coroutines.resume
 
 class MainActivity : AppCompatActivity() {
 
@@ -62,9 +65,10 @@ class MainActivity : AppCompatActivity() {
 
     private val adBlocker = AdBlocker()
     private val subtitleEngine = SubtitleEngine()
+    private val geminiTranslator = GeminiTranslator()
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var anissiaFetchJob: Job? = null
+    private var aiSubtitleJob: Job? = null
     private var webSearchTranslateJob: Job? = null
 
     private var autoHideEnabled: Boolean = true
@@ -582,13 +586,7 @@ class MainActivity : AppCompatActivity() {
             webSearchTranslateJob?.cancel()
             webSearchTranslateJob = uiScope.launch {
                 val enTitle: String = withContext(Dispatchers.IO) {
-                    val match = AnissiaClient.findSubtitleMatchSync(trimmed)
-                    when {
-                        match != null && match.originalSubject.isNotBlank() &&
-                            !AnissiaClient.hasKorean(match.originalSubject) -> match.originalSubject
-                        match != null && !AnissiaClient.hasKorean(match.subject) -> match.subject
-                        else -> trimmed
-                    }
+                    AnissiaClient.resolveEnglishTitleForSiteSync(trimmed)
                 }
                 if (enTitle.isNotBlank() && enTitle != trimmed && !AnissiaClient.hasKorean(enTitle)) {
                     applyEnglishSearchOnWebView(trimmed, enTitle)
@@ -679,7 +677,7 @@ class MainActivity : AppCompatActivity() {
         subtitleEngine.setEnabled(false)
         subtitleOverlayText.visibility = View.GONE
         tvSubtitleStatus.text = "자막 상태: 꺼짐 (파일 유지)"
-        Toast.makeText(this, "자막 표시를 껐습니다.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "자막 표시를 꺼졌습니다.", Toast.LENGTH_SHORT).show()
     }
 
     private fun setupControls() {
@@ -701,7 +699,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnTranslateKorean.setOnClickListener {
             resetAutoHideTimer()
-            fetchSubtitleFromAnissiaAuto()
+            startHiddenSubtitleOrJimakuAiTranslate()
         }
         btnSubtitleOff.setOnClickListener {
             resetAutoHideTimer()
@@ -798,8 +796,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun fetchSubtitleFromAnissiaAuto() {
-        val cleanedTitle = mainWebView.title.orEmpty()
+    private fun startHiddenSubtitleOrJimakuAiTranslate() {
+        val apiKey = etGeminiApiKey.text.toString().trim()
+        val rawTitle = mainWebView.title.orEmpty()
             .replace("Re:ANIME", "", ignoreCase = true)
             .replace("Watch", "", ignoreCase = true)
             .replace("Sub", "", ignoreCase = true)
@@ -808,32 +807,173 @@ class MainActivity : AppCompatActivity() {
             .replace("-", " ")
             .trim()
 
-        if (cleanedTitle.isBlank()) {
-            openAnissiaPopup(AnissiaClient.BASE_URL)
-            return
-        }
-
-        tvSubtitleStatus.text = "애니시아 자막 검색 중: $cleanedTitle"
         btnTranslateKorean.isEnabled = false
-        anissiaFetchJob?.cancel()
+        progressBox.visibility = View.VISIBLE
+        translateProgressBar.progress = 5
+        translateProgressText.text = "5%"
+        tvSubtitleStatus.text = "영상 자막 트랙 탐색 중..."
 
-        anissiaFetchJob = uiScope.launch {
+        aiSubtitleJob?.cancel()
+        aiSubtitleJob = uiScope.launch {
             try {
-                val match = withContext(Dispatchers.IO) {
-                    AnissiaClient.findSubtitleMatchSync(cleanedTitle)
+                // 1) 동영상/웹페이지 내부 숨은 자막 URL 또는 텍스트 트랙 가로채기
+                val interceptedTrack = interceptHiddenSubtitleTrack()
+                var sourceLabel = "동영상 자막"
+                var track: SubtitleEngine.SubtitleTrack? = interceptedTrack
+
+                // 2) 영상 자막이 없으면 Jimaku에서 자막 검색/수신
+                if (track == null || track.cues.isEmpty()) {
+                    if (rawTitle.isBlank()) {
+                        tvSubtitleStatus.text = "작품 제목을 확인할 수 없어 Jimaku 검색 불가"
+                        return@launch
+                    }
+                    tvSubtitleStatus.text = "Jimaku 자막 검색 중: $rawTitle"
+                    translateProgressBar.progress = 15
+                    translateProgressText.text = "15%"
+
+                    val jimakuResult = withContext(Dispatchers.IO) {
+                        JimakuClient.fetchSubtitleBytesSync(rawTitle)
+                    }
+                    if (jimakuResult != null) {
+                        sourceLabel = "Jimaku:${jimakuResult.fileName}"
+                        track = withContext(Dispatchers.IO) {
+                            subtitleEngine.parseBytesInMemory(jimakuResult.bytes, jimakuResult.fileName)
+                        }
+                    }
                 }
-                if (match != null && match.subtitleUrl.isNotBlank()) {
-                    tvSubtitleStatus.text = "애니시아 매칭: ${match.subject} (${match.episode})"
-                    downloadAndApplySubtitleInMemory(match.subtitleUrl, null, closePopupAfterLoad = false)
-                } else {
-                    tvSubtitleStatus.text = "자동 매칭 없음 -> 애니시아 팝업 열기"
-                    openAnissiaPopup(AnissiaClient.BASE_URL)
+
+                if (track == null || track.cues.isEmpty()) {
+                    tvSubtitleStatus.text = "자막을 찾지 못했습니다 (직접 자막업로드 이용 가능)"
+                    Toast.makeText(
+                        this@MainActivity,
+                        "영상 트랙 및 Jimaku에서 자막을 찾지 못했습니다.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
                 }
+
+                if (apiKey.isEmpty()) {
+                    applySubtitleTrack("$sourceLabel (원문)", track.cues)
+                    Toast.makeText(
+                        this@MainActivity,
+                        "3.API 탭에 키를 저장하면 AI 한국어 번역이 실행됩니다.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+
+                // 3) 확보한 원문 자막을 Gemini AI로 한국어 번역
+                tvSubtitleStatus.text = "$sourceLabel -> AI 한국어 번역 중..."
+                val translatedCues = geminiTranslator.translateCuesToKorean(
+                    apiKey = apiKey,
+                    cues = track.cues,
+                    batchSize = 20
+                ) { percent, statusMsg ->
+                    translateProgressBar.progress = percent.coerceIn(0, 100)
+                    translateProgressText.text = "${percent.coerceIn(0, 100)}%"
+                    tvSubtitleStatus.text = statusMsg
+                }
+
+                applySubtitleTrack("$sourceLabel (AI번역)", translatedCues)
+            } catch (e: Exception) {
+                tvSubtitleStatus.text = "AI 번역 오류: ${e.message ?: "실패"}"
+                Toast.makeText(
+                    this@MainActivity,
+                    "AI 번역 중 오류: ${e.message ?: "실패"}",
+                    Toast.LENGTH_SHORT
+                ).show()
             } finally {
                 btnTranslateKorean.isEnabled = true
+                progressBox.visibility = View.GONE
             }
         }
     }
+
+    private suspend fun interceptHiddenSubtitleTrack(): SubtitleEngine.SubtitleTrack? {
+        val targetWebView = findVideoWebView(customView) ?: mainWebView
+        val js = """
+            (function() {
+                var urls = [];
+                var inlineCues = [];
+                document.querySelectorAll('track').forEach(function(t) {
+                    if (t.src) urls.push(t.src);
+                    if (t.track && t.track.cues) {
+                        for (var i = 0; i < t.track.cues.length; i++) {
+                            var c = t.track.cues[i];
+                            inlineCues.push({
+                                startMs: Math.floor((c.startTime || 0) * 1000),
+                                endMs: Math.floor((c.endTime || 0) * 1000),
+                                text: c.text || ''
+                            });
+                        }
+                    }
+                });
+                performance.getEntriesByType('resource').forEach(function(r) {
+                    var n = (r.name || '').toLowerCase();
+                    if (n.includes('.vtt') || n.includes('.srt') || n.includes('.ass') || n.includes('subtitle') || n.includes('caption')) {
+                        urls.push(r.name);
+                    }
+                });
+                return JSON.stringify({ urls: urls, inlineCues: inlineCues });
+            })();
+        """.trimIndent()
+
+        val rawJson = evaluateJsSuspend(targetWebView, js) ?: return null
+        val cleaned = rawJson.trim().removeSurrounding("\"")
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val root = org.json.JSONObject(cleaned)
+                val urlsArr = root.optJSONArray("urls")
+                if (urlsArr != null) {
+                    for (i in 0 until urlsArr.length()) {
+                        val candidateUrl = urlsArr.optString(i, "").trim()
+                        if (candidateUrl.startsWith("http", true)) {
+                            val bytes = fetchBytesToMemory(
+                                candidateUrl,
+                                CookieManager.getInstance().getCookie(candidateUrl)
+                            )
+                            val parsed = subtitleEngine.parseBytesInMemory(bytes, candidateUrl)
+                            if (parsed != null && parsed.cues.isNotEmpty()) {
+                                return@runCatching parsed
+                            }
+                        }
+                    }
+                }
+
+                val inlineArr = root.optJSONArray("inlineCues")
+                if (inlineArr != null && inlineArr.length() > 0) {
+                    val cueList = ArrayList<SubtitleEngine.Cue>(inlineArr.length())
+                    for (i in 0 until inlineArr.length()) {
+                        val item = inlineArr.optJSONObject(i) ?: continue
+                        val start = item.optLong("startMs", 0L)
+                        val end = item.optLong("endMs", start + 2000L)
+                        val txt = item.optString("text", "").trim()
+                        if (txt.isNotEmpty()) {
+                            cueList.add(SubtitleEngine.Cue(start, end, txt))
+                        }
+                    }
+                    if (cueList.isNotEmpty()) {
+                        return@runCatching SubtitleEngine.SubtitleTrack("inline_track.vtt", cueList)
+                    }
+                }
+                null
+            }.getOrNull()
+        }
+    }
+
+    private suspend fun evaluateJsSuspend(webView: WebView, script: String): String? =
+        suspendCancellableCoroutine { cont ->
+            webView.post {
+                webView.evaluateJavascript(script) { result ->
+                    if (cont.isActive) {
+                        cont.resume(result)
+                    }
+                }
+            }
+        }
 
     private fun openAnissiaPopup(url: String) {
         anissiaPopupContainer.visibility = View.VISIBLE
@@ -962,7 +1102,7 @@ class MainActivity : AppCompatActivity() {
         currentSubtitleTitle = title
         activeCues = cues
         subtitleEngine.setEnabled(true)
-        tvSubtitleStatus.text = "적용됨 [애니시아] $title (${cues.size}줄)"
+        tvSubtitleStatus.text = "적용됨 $title (${cues.size}줄)"
         Toast.makeText(this, "자막 적용 완료: $title", Toast.LENGTH_SHORT).show()
         updateSubtitleOverlay()
     }
@@ -1058,7 +1198,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         cancelAutoHideTimer()
         tickHandler.removeCallbacks(tickRunnable)
-        anissiaFetchJob?.cancel()
+        aiSubtitleJob?.cancel()
         webSearchTranslateJob?.cancel()
         uiScope.cancel()
         mainWebView.destroy()
