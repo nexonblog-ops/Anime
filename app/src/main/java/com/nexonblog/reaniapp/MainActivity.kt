@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -25,7 +26,6 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -47,8 +47,6 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -57,7 +55,8 @@ class MainActivity : AppCompatActivity() {
         private const val TARGET_URL = "https://reanime.cz/"
         private const val PREFS_NAME = "reaniapp_prefs"
         private const val KEY_GEMINI_API = "gemini_api_key"
-        private const val KEY_LAST_QUERY = "last_anissia_query"
+        private const val KEY_AUTO_HIDE_ENABLED = "auto_hide_enabled"
+        private const val KEY_AUTO_HIDE_SEC = "auto_hide_sec"
     }
 
     private val adBlocker = AdBlocker()
@@ -66,33 +65,39 @@ class MainActivity : AppCompatActivity() {
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var translationJob: Job? = null
+    private var webSearchTranslateJob: Job? = null
+    private var lastTranslatedKoQuery: String = ""
+
+    private var autoHideEnabled: Boolean = true
+    private var autoHideSeconds: Int = 5
 
     private lateinit var mainWebView: WebView
     private lateinit var fullscreenContainer: FrameLayout
     private lateinit var subtitleOverlayText: TextView
     private lateinit var btnExpandPanel: ImageButton
 
-    private lateinit var featureLauncherBar: HorizontalScrollView
-    private lateinit var btnOpenSubtitlePage: Button
-    private lateinit var btnOpenSyncPage: Button
-    private lateinit var btnOpenApiPage: Button
-    private lateinit var btnQuickSubtitleOff: Button
-    private lateinit var btnCloseLauncher: Button
+    private lateinit var bottomControlPanel: LinearLayout
+    private lateinit var btnTab1Subtitle: Button
+    private lateinit var btnTab2Sync: Button
+    private lateinit var btnTab3Api: Button
+    private lateinit var btnClosePanel: Button
 
-    private lateinit var pageSubtitle: LinearLayout
-    private lateinit var etAnissiaQuery: EditText
-    private lateinit var btnSearchSubtitle: Button
-    private lateinit var btnBackFromSubtitlePage: Button
+    private lateinit var btnToggleAutoHide: Button
+    private lateinit var btnAutoHideMinus: Button
+    private lateinit var tvAutoHideSec: TextView
+    private lateinit var btnAutoHidePlus: Button
+
+    private lateinit var tab1Content: LinearLayout
     private lateinit var btnPickLocalSubtitle: Button
     private lateinit var btnAnissiaPopup: Button
     private lateinit var btnTranslateKorean: Button
-    private lateinit var btnSubtitlePageOff: Button
+    private lateinit var btnSubtitleOff: Button
     private lateinit var progressBox: LinearLayout
     private lateinit var translateProgressBar: ProgressBar
     private lateinit var translateProgressText: TextView
     private lateinit var tvSubtitleStatus: TextView
 
-    private lateinit var pageSync: LinearLayout
+    private lateinit var tab2Content: LinearLayout
     private lateinit var btnResetSync: Button
     private lateinit var btnSyncMinus100: Button
     private lateinit var btnSyncPlus100: Button
@@ -101,16 +106,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnResetFontSize: Button
     private lateinit var btnFontSmaller: Button
     private lateinit var btnFontBigger: Button
-    private lateinit var btnBackFromSyncPage: Button
     private lateinit var btnResetFontPos: Button
     private lateinit var btnPosUp: Button
     private lateinit var btnPosDown: Button
     private lateinit var tvSyncInfo: TextView
 
-    private lateinit var pageApi: LinearLayout
+    private lateinit var tab3Content: LinearLayout
     private lateinit var etGeminiApiKey: EditText
     private lateinit var btnSaveApiKey: Button
-    private lateinit var btnBackFromApiPage: Button
 
     private lateinit var anissiaPopupContainer: LinearLayout
     private lateinit var tvAnissiaTitle: TextView
@@ -129,6 +132,12 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             updateSubtitleOverlay()
             tickHandler.postDelayed(this, 200L)
+        }
+    }
+
+    private val autoHideRunnable = Runnable {
+        if (autoHideEnabled && bottomControlPanel.visibility == View.VISIBLE) {
+            closeBottomPanel()
         }
     }
 
@@ -151,6 +160,7 @@ class MainActivity : AppCompatActivity() {
         setupControls()
         setupBackHandler()
         applyDisplaySettingsToUi()
+        updateAutoHideUi()
         setExpandButtonFullscreenSize(isFullscreen = false)
 
         tvSubtitleStatus.text = "접속 중: $TARGET_URL"
@@ -201,27 +211,28 @@ class MainActivity : AppCompatActivity() {
         btnExpandPanel = findViewById(R.id.btnExpandPanel)
         btnExpandPanel.setColorFilter(Color.WHITE)
 
-        featureLauncherBar = findViewById(R.id.featureLauncherBar)
-        btnOpenSubtitlePage = findViewById(R.id.btnOpenSubtitlePage)
-        btnOpenSyncPage = findViewById(R.id.btnOpenSyncPage)
-        btnOpenApiPage = findViewById(R.id.btnOpenApiPage)
-        btnQuickSubtitleOff = findViewById(R.id.btnQuickSubtitleOff)
-        btnCloseLauncher = findViewById(R.id.btnCloseLauncher)
+        bottomControlPanel = findViewById(R.id.bottomControlPanel)
+        btnTab1Subtitle = findViewById(R.id.btnTab1Subtitle)
+        btnTab2Sync = findViewById(R.id.btnTab2Sync)
+        btnTab3Api = findViewById(R.id.btnTab3Api)
+        btnClosePanel = findViewById(R.id.btnClosePanel)
 
-        pageSubtitle = findViewById(R.id.pageSubtitle)
-        etAnissiaQuery = findViewById(R.id.etAnissiaQuery)
-        btnSearchSubtitle = findViewById(R.id.btnSearchSubtitle)
-        btnBackFromSubtitlePage = findViewById(R.id.btnBackFromSubtitlePage)
+        btnToggleAutoHide = findViewById(R.id.btnToggleAutoHide)
+        btnAutoHideMinus = findViewById(R.id.btnAutoHideMinus)
+        tvAutoHideSec = findViewById(R.id.tvAutoHideSec)
+        btnAutoHidePlus = findViewById(R.id.btnAutoHidePlus)
+
+        tab1Content = findViewById(R.id.tab1Content)
         btnPickLocalSubtitle = findViewById(R.id.btnPickLocalSubtitle)
         btnAnissiaPopup = findViewById(R.id.btnAnissiaPopup)
         btnTranslateKorean = findViewById(R.id.btnTranslateKorean)
-        btnSubtitlePageOff = findViewById(R.id.btnSubtitlePageOff)
+        btnSubtitleOff = findViewById(R.id.btnSubtitleOff)
         progressBox = findViewById(R.id.progressBox)
         translateProgressBar = findViewById(R.id.translateProgressBar)
         translateProgressText = findViewById(R.id.translateProgressText)
         tvSubtitleStatus = findViewById(R.id.tvSubtitleStatus)
 
-        pageSync = findViewById(R.id.pageSync)
+        tab2Content = findViewById(R.id.tab2Content)
         btnResetSync = findViewById(R.id.btnResetSync)
         btnSyncMinus100 = findViewById(R.id.btnSyncMinus100)
         btnSyncPlus100 = findViewById(R.id.btnSyncPlus100)
@@ -230,50 +241,82 @@ class MainActivity : AppCompatActivity() {
         btnResetFontSize = findViewById(R.id.btnResetFontSize)
         btnFontSmaller = findViewById(R.id.btnFontSmaller)
         btnFontBigger = findViewById(R.id.btnFontBigger)
-        btnBackFromSyncPage = findViewById(R.id.btnBackFromSyncPage)
         btnResetFontPos = findViewById(R.id.btnResetFontPos)
         btnPosUp = findViewById(R.id.btnPosUp)
         btnPosDown = findViewById(R.id.btnPosDown)
         tvSyncInfo = findViewById(R.id.tvSyncInfo)
 
-        pageApi = findViewById(R.id.pageApi)
+        tab3Content = findViewById(R.id.tab3Content)
         etGeminiApiKey = findViewById(R.id.etGeminiApiKey)
         btnSaveApiKey = findViewById(R.id.btnSaveApiKey)
-        btnBackFromApiPage = findViewById(R.id.btnBackFromApiPage)
 
         anissiaPopupContainer = findViewById(R.id.anissiaPopupContainer)
         tvAnissiaTitle = findViewById(R.id.tvAnissiaTitle)
         anissiaWebView = findViewById(R.id.anissiaWebView)
     }
 
-    private fun hideAllPagesAndLauncher() {
-        featureLauncherBar.visibility = View.GONE
-        pageSubtitle.visibility = View.GONE
-        pageSync.visibility = View.GONE
-        pageApi.visibility = View.GONE
+    private fun cancelAutoHideTimer() {
+        tickHandler.removeCallbacks(autoHideRunnable)
+    }
+
+    private fun resetAutoHideTimer() {
+        cancelAutoHideTimer()
+        if (autoHideEnabled && bottomControlPanel.visibility == View.VISIBLE) {
+            tickHandler.postDelayed(autoHideRunnable, autoHideSeconds * 1000L)
+        }
+    }
+
+    private fun updateAutoHideUi() {
+        btnToggleAutoHide.text = if (autoHideEnabled) "자동꺼짐: ON" else "자동꺼짐: OFF"
+        btnToggleAutoHide.setBackgroundColor(
+            if (autoHideEnabled) Color.parseColor("#2E7D32") else Color.parseColor("#2A2A36")
+        )
+        tvAutoHideSec.text = "${autoHideSeconds}초 (3~10s)"
+    }
+
+    private fun saveAutoHidePrefs() {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_HIDE_ENABLED, autoHideEnabled)
+            .putInt(KEY_AUTO_HIDE_SEC, autoHideSeconds)
+            .apply()
+    }
+
+    private fun closeBottomPanel() {
+        cancelAutoHideTimer()
+        bottomControlPanel.visibility = View.GONE
         btnExpandPanel.visibility = View.VISIBLE
     }
 
-    private fun openLauncherMenu() {
-        hideAllPagesAndLauncher()
+    private fun openBottomPanel(tabIndex: Int = 1) {
         btnExpandPanel.visibility = View.GONE
-        featureLauncherBar.visibility = View.VISIBLE
+        bottomControlPanel.visibility = View.VISIBLE
+        selectTab(tabIndex)
+        ensureOverlayAboveFullscreen()
+        resetAutoHideTimer()
     }
 
-    private fun openFeaturePage(page: String) {
-        featureLauncherBar.visibility = View.GONE
-        pageSubtitle.visibility = if (page == "SUBTITLE") View.VISIBLE else View.GONE
-        pageSync.visibility = if (page == "SYNC") View.VISIBLE else View.GONE
-        pageApi.visibility = if (page == "API") View.VISIBLE else View.GONE
-        btnExpandPanel.visibility = View.GONE
+    private fun selectTab(tabIndex: Int) {
+        tab1Content.visibility = if (tabIndex == 1) View.VISIBLE else View.GONE
+        tab2Content.visibility = if (tabIndex == 2) View.VISIBLE else View.GONE
+        tab3Content.visibility = if (tabIndex == 3) View.VISIBLE else View.GONE
+
+        val activeColor = Color.parseColor("#2E7D32")
+        val inactiveColor = Color.parseColor("#2A2A36")
+
+        btnTab1Subtitle.setBackgroundColor(if (tabIndex == 1) activeColor else inactiveColor)
+        btnTab2Sync.setBackgroundColor(if (tabIndex == 2) activeColor else inactiveColor)
+        btnTab3Api.setBackgroundColor(if (tabIndex == 3) activeColor else inactiveColor)
+        btnClosePanel.setBackgroundColor(inactiveColor)
+        resetAutoHideTimer()
     }
 
     private fun loadSavedPrefs() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val savedKey = prefs.getString(KEY_GEMINI_API, "").orEmpty()
-        val savedQuery = prefs.getString(KEY_LAST_QUERY, "").orEmpty()
         etGeminiApiKey.setText(savedKey)
-        etAnissiaQuery.setText(savedQuery)
+        autoHideEnabled = prefs.getBoolean(KEY_AUTO_HIDE_ENABLED, true)
+        autoHideSeconds = prefs.getInt(KEY_AUTO_HIDE_SEC, 5).coerceIn(3, 10)
     }
 
     private fun saveApiKey() {
@@ -309,9 +352,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @SuppressLint("JavascriptInterface")
     private fun setupMainWebView() {
         configureCommonWebSettings(mainWebView, supportMultipleWindows = true)
         mainWebView.setBackgroundColor(Color.WHITE)
+        mainWebView.addJavascriptInterface(KoreanWebSearchBridge(), "ReaniBridge")
 
         mainWebView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -340,6 +385,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                injectKoreanSearchWatcher(view)
                 if (activeCues.isEmpty()) {
                     tvSubtitleStatus.text = "로드 완료: ${view?.title ?: url.orEmpty()}"
                 }
@@ -432,6 +478,106 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun injectKoreanSearchWatcher(webView: WebView?) {
+        webView ?: return
+        val js = """
+            (function() {
+                if (window.__reaniKoSearchBound) return;
+                window.__reaniKoSearchBound = true;
+                var debounceTimer = null;
+
+                function findSearchInput() {
+                    var inputs = Array.from(document.querySelectorAll('input'));
+                    return inputs.find(function(el) {
+                        var ph = (el.getAttribute('placeholder') || '').toLowerCase();
+                        var tp = (el.getAttribute('type') || '').toLowerCase();
+                        var nm = (el.getAttribute('name') || '').toLowerCase();
+                        return tp === 'search' || ph.includes('search') || ph.includes('anime') || nm.includes('search');
+                    }) || null;
+                }
+
+                function hasKorean(str) {
+                    return /[\uAC00-\uD7A3]/.test(str || '');
+                }
+
+                function hasIncompleteJamo(str) {
+                    return /[\u3131-\u318E]/.test(str || '');
+                }
+
+                document.addEventListener('input', function(ev) {
+                    var target = ev.target;
+                    if (!target || target.tagName !== 'INPUT') return;
+                    var inp = findSearchInput();
+                    if (!inp || target !== inp) return;
+
+                    var val = (inp.value || '').trim();
+                    if (debounceTimer) clearTimeout(debounceTimer);
+                    if (!hasKorean(val) || hasIncompleteJamo(val) || val.length < 2) return;
+
+                    debounceTimer = setTimeout(function() {
+                        var latest = (inp.value || '').trim();
+                        if (hasKorean(latest) && !hasIncompleteJamo(latest) && latest.length >= 2) {
+                            if (window.ReaniBridge && window.ReaniBridge.onKoreanSearchInput) {
+                                window.ReaniBridge.onKoreanSearchInput(latest);
+                            }
+                        }
+                    }, 650);
+                }, true);
+
+                window.__reaniApplyTranslatedQuery = function(enTitle) {
+                    var inp = findSearchInput();
+                    if (!inp || !enTitle) return;
+                    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+                    if (setter && setter.set) {
+                        setter.set.call(inp, enTitle);
+                    } else {
+                        inp.value = enTitle;
+                    }
+                    inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    inp.dispatchEvent(new Event('change', { bubbles: true }));
+
+                    var buttons = Array.from(document.querySelectorAll('button, input[type="submit"]'));
+                    var applyBtn = buttons.find(function(b) {
+                        var t = (b.innerText || b.value || '').trim().toLowerCase();
+                        return t === 'apply' || t === 'search';
+                    });
+                    if (applyBtn) {
+                        applyBtn.click();
+                    } else {
+                        inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+                        inp.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+                    }
+                };
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun applyEnglishSearchOnWebView(koQuery: String, enTitle: String) {
+        val escapedEn = org.json.JSONArray(listOf(enTitle)).getString(0)
+        val js = "if(window.__reaniApplyTranslatedQuery){window.__reaniApplyTranslatedQuery(\"$escapedEn\");}"
+        mainWebView.evaluateJavascript(js, null)
+        tvSubtitleStatus.text = "한글->영문 검색: $koQuery -> $enTitle"
+    }
+
+    private inner class KoreanWebSearchBridge {
+        @JavascriptInterface
+        fun onKoreanSearchInput(koQuery: String) {
+            val trimmed = koQuery.trim()
+            if (trimmed.length < 2 || trimmed == lastTranslatedKoQuery) return
+            webSearchTranslateJob?.cancel()
+            webSearchTranslateJob = uiScope.launch {
+                val enTitle = withContext(Dispatchers.IO) {
+                    AnissiaClient.resolveEnglishTitleForSiteSync(trimmed)
+                }
+                if (enTitle.isNotBlank() && enTitle != trimmed && !AnissiaClient.hasKorean(enTitle)) {
+                    lastTranslatedKoQuery = trimmed
+                    applyEnglishSearchOnWebView(trimmed, enTitle)
+                }
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupAnissiaWebView() {
         configureCommonWebSettings(anissiaWebView, supportMultipleWindows = true)
@@ -505,10 +651,7 @@ class MainActivity : AppCompatActivity() {
     private fun ensureOverlayAboveFullscreen() {
         val root = findViewById<FrameLayout>(R.id.rootContainer)
         root.bringChildToFront(subtitleOverlayText)
-        root.bringChildToFront(featureLauncherBar)
-        root.bringChildToFront(pageSubtitle)
-        root.bringChildToFront(pageSync)
-        root.bringChildToFront(pageApi)
+        root.bringChildToFront(bottomControlPanel)
         root.bringChildToFront(btnExpandPanel)
         root.bringChildToFront(anissiaPopupContainer)
     }
@@ -520,136 +663,121 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "자막 표시를 껐습니다.", Toast.LENGTH_SHORT).show()
     }
 
-    private fun launchSearchByQuery(openAnissiaWindow: Boolean) {
-        val rawQuery = etAnissiaQuery.text.toString().trim()
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_LAST_QUERY, rawQuery)
-            .apply()
-
-        hideAllPagesAndLauncher()
-        tvSubtitleStatus.text = "검색어 변환 중..."
-        uiScope.launch {
-            val searchTerm = withContext(Dispatchers.IO) {
-                when {
-                    rawQuery.isBlank() -> ""
-                    openAnissiaWindow -> AnissiaClient.resolveQueryForSearchSync(rawQuery)
-                    else -> AnissiaClient.resolveEnglishTitleForSiteSync(rawQuery)
-                }
-            }
-
-            if (rawQuery.isNotBlank()) {
-                val modeLabel = if (openAnissiaWindow) "애니시아(한글)" else "사이트(영문)"
-                tvSubtitleStatus.text = "$modeLabel 검색: $rawQuery -> $searchTerm"
-            }
-
-            val searchUrl = if (openAnissiaWindow) {
-                AnissiaClient.buildSearchUrl(searchTerm)
-            } else if (searchTerm.isBlank()) {
-                TARGET_URL
-            } else {
-                val encoded = URLEncoder.encode(searchTerm, StandardCharsets.UTF_8.name())
-                "${TARGET_URL}?s=$encoded"
-            }
-
-            if (openAnissiaWindow) {
-                tvAnissiaTitle.text = if (searchTerm.isBlank()) {
-                    "애니시아 (뒤로가기로 닫기)"
-                } else {
-                    "애니시아: $searchTerm (뒤로가기로 닫기)"
-                }
-                openAnissiaPopup(searchUrl)
-            } else {
-                mainWebView.loadUrl(searchUrl)
-            }
-        }
-    }
-
     private fun setupControls() {
-        btnExpandPanel.setOnClickListener { openLauncherMenu() }
-        btnCloseLauncher.setOnClickListener { hideAllPagesAndLauncher() }
+        btnExpandPanel.setOnClickListener { openBottomPanel(1) }
+        btnClosePanel.setOnClickListener { closeBottomPanel() }
 
-        btnOpenSubtitlePage.setOnClickListener { openFeaturePage("SUBTITLE") }
-        btnOpenSyncPage.setOnClickListener { openFeaturePage("SYNC") }
-        btnOpenApiPage.setOnClickListener { openFeaturePage("API") }
+        btnTab1Subtitle.setOnClickListener { selectTab(1) }
+        btnTab2Sync.setOnClickListener { selectTab(2) }
+        btnTab3Api.setOnClickListener { selectTab(3) }
 
-        btnQuickSubtitleOff.setOnClickListener {
-            disableSubtitleOnly()
-            hideAllPagesAndLauncher()
+        btnToggleAutoHide.setOnClickListener {
+            autoHideEnabled = !autoHideEnabled
+            saveAutoHidePrefs()
+            updateAutoHideUi()
+            resetAutoHideTimer()
         }
-        btnSubtitlePageOff.setOnClickListener { disableSubtitleOnly() }
-
-        btnBackFromSubtitlePage.setOnClickListener { openLauncherMenu() }
-        btnBackFromSyncPage.setOnClickListener { openLauncherMenu() }
-        btnBackFromApiPage.setOnClickListener { openLauncherMenu() }
-
-        btnSearchSubtitle.setOnClickListener {
-            launchSearchByQuery(openAnissiaWindow = false)
+        btnAutoHideMinus.setOnClickListener {
+            if (autoHideSeconds > 3) {
+                autoHideSeconds -= 1
+                saveAutoHidePrefs()
+                updateAutoHideUi()
+            }
+            resetAutoHideTimer()
         }
-        btnAnissiaPopup.setOnClickListener {
-            launchSearchByQuery(openAnissiaWindow = true)
+        btnAutoHidePlus.setOnClickListener {
+            if (autoHideSeconds < 10) {
+                autoHideSeconds += 1
+                saveAutoHidePrefs()
+                updateAutoHideUi()
+            }
+            resetAutoHideTimer()
         }
+
         btnPickLocalSubtitle.setOnClickListener {
+            resetAutoHideTimer()
             pickSubtitleLauncher.launch(arrayOf("*/*"))
         }
+        btnAnissiaPopup.setOnClickListener {
+            closeBottomPanel()
+            tvAnissiaTitle.text = "애니시아 (뒤로가기로 닫기)"
+            openAnissiaPopup(AnissiaClient.BASE_URL)
+        }
         btnTranslateKorean.setOnClickListener {
+            resetAutoHideTimer()
             startKoreanTranslation()
+        }
+        btnSubtitleOff.setOnClickListener {
+            resetAutoHideTimer()
+            disableSubtitleOnly()
         }
 
         btnResetSync.setOnClickListener {
+            resetAutoHideTimer()
             val deltaToZero = -subtitleEngine.settings.syncOffsetMs
             subtitleEngine.adjustSync(deltaToZero)
             applyDisplaySettingsToUi()
-            Toast.makeText(this, "싱크 초기화 (0.0s)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "싱크 초기화 (+0.0s)", Toast.LENGTH_SHORT).show()
         }
         btnSyncMinus100.setOnClickListener {
+            resetAutoHideTimer()
             subtitleEngine.adjustSync(-100L)
             applyDisplaySettingsToUi()
         }
         btnSyncPlus100.setOnClickListener {
+            resetAutoHideTimer()
             subtitleEngine.adjustSync(+100L)
             applyDisplaySettingsToUi()
         }
         btnSyncMinus1000.setOnClickListener {
+            resetAutoHideTimer()
             subtitleEngine.adjustSync(-1000L)
             applyDisplaySettingsToUi()
         }
         btnSyncPlus1000.setOnClickListener {
+            resetAutoHideTimer()
             subtitleEngine.adjustSync(+1000L)
             applyDisplaySettingsToUi()
         }
 
         btnResetFontSize.setOnClickListener {
+            resetAutoHideTimer()
             val diff = 18f - subtitleEngine.settings.fontSizeSp
             subtitleEngine.adjustFontSize(diff)
             applyDisplaySettingsToUi()
             Toast.makeText(this, "글자크기 초기화 (18sp)", Toast.LENGTH_SHORT).show()
         }
         btnFontSmaller.setOnClickListener {
+            resetAutoHideTimer()
             subtitleEngine.adjustFontSize(-2f)
             applyDisplaySettingsToUi()
         }
         btnFontBigger.setOnClickListener {
+            resetAutoHideTimer()
             subtitleEngine.adjustFontSize(+2f)
             applyDisplaySettingsToUi()
         }
 
         btnResetFontPos.setOnClickListener {
+            resetAutoHideTimer()
             val diff = 48 - subtitleEngine.settings.bottomMarginDp
             subtitleEngine.adjustBottomMargin(diff)
             applyDisplaySettingsToUi()
             Toast.makeText(this, "글자위치 초기화 (48dp)", Toast.LENGTH_SHORT).show()
         }
         btnPosUp.setOnClickListener {
+            resetAutoHideTimer()
             subtitleEngine.adjustBottomMargin(+16)
             applyDisplaySettingsToUi()
         }
         btnPosDown.setOnClickListener {
+            resetAutoHideTimer()
             subtitleEngine.adjustBottomMargin(-16)
             applyDisplaySettingsToUi()
         }
 
         btnSaveApiKey.setOnClickListener {
+            resetAutoHideTimer()
             saveApiKey()
         }
     }
@@ -792,8 +920,8 @@ class MainActivity : AppCompatActivity() {
     private fun startKoreanTranslation() {
         val apiKey = etGeminiApiKey.text.toString().trim()
         if (apiKey.isEmpty()) {
-            openFeaturePage("API")
-            Toast.makeText(this, "3페이지에서 API 코드를 먼저 입력하세요.", Toast.LENGTH_SHORT).show()
+            openBottomPanel(3)
+            Toast.makeText(this, "3.API 탭에서 API 코드를 먼저 입력하세요.", Toast.LENGTH_SHORT).show()
             return
         }
         if (activeCues.isEmpty()) {
@@ -891,13 +1019,8 @@ class MainActivity : AppCompatActivity() {
                     customView != null -> {
                         mainWebView.webChromeClient?.onHideCustomView()
                     }
-                    pageSubtitle.visibility == View.VISIBLE ||
-                        pageSync.visibility == View.VISIBLE ||
-                        pageApi.visibility == View.VISIBLE -> {
-                        openLauncherMenu()
-                    }
-                    featureLauncherBar.visibility == View.VISIBLE -> {
-                        hideAllPagesAndLauncher()
+                    bottomControlPanel.visibility == View.VISIBLE -> {
+                        closeBottomPanel()
                     }
                     mainWebView.canGoBack() -> {
                         mainWebView.goBack()
@@ -919,9 +1042,11 @@ class MainActivity : AppCompatActivity() {
         }
         tickHandler.removeCallbacks(tickRunnable)
         tickHandler.post(tickRunnable)
+        resetAutoHideTimer()
     }
 
     override fun onPause() {
+        cancelAutoHideTimer()
         tickHandler.removeCallbacks(tickRunnable)
         mainWebView.onPause()
         anissiaWebView.onPause()
@@ -929,8 +1054,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        cancelAutoHideTimer()
         tickHandler.removeCallbacks(tickRunnable)
         translationJob?.cancel()
+        webSearchTranslateJob?.cancel()
         uiScope.cancel()
         mainWebView.destroy()
         anissiaWebView.destroy()
