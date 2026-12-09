@@ -55,9 +55,8 @@ class GeminiTranslator {
             for (i in chunk.indices) {
                 val original = chunk[i]
                 val koText = translatedTexts.getOrElse(i) { original.text }
-                    .let(::sanitizeKoreanSubtitle)
+                    .let(::cleanLine)
                     .ifBlank { original.text }
-
                 result.add(original.copy(text = koText))
             }
 
@@ -67,12 +66,12 @@ class GeminiTranslator {
                 .coerceIn(1, 100)
             onProgress(
                 percent,
-                "한국어 자막 번역 중... ${result.size}/$total ($percent\%) [$activeModel]"
+                "한국어 자막 번역 중... ${result.size}/$total ($percent%) [$activeModel]"
             )
         }
 
         val doneMsg = if (fallbackChunkCount > 0) {
-            "번역 완료 (100%, 일부 구간 원문 유지: $fallbackChunkCount)"
+            "번역 완료 (100%, 원문 유지 구간: $fallbackChunkCount)"
         } else {
             "번역 완료 (100%, $activeModel)"
         }
@@ -86,7 +85,7 @@ class GeminiTranslator {
         initialModel: String,
         onModelSwitched: (String) -> Unit
     ): List<String> {
-        val orderedModels = buildList {
+        val models = buildList {
             add(initialModel)
             for (m in preferredModels) {
                 if (m !in this) add(m)
@@ -94,14 +93,14 @@ class GeminiTranslator {
         }
 
         var lastError: Exception? = null
-        for (model in orderedModels) {
+        for (model in models) {
             for (attempt in 1..2) {
                 try {
-                    val translated = callGeminiApi(apiKey, model, lines)
+                    val out = callGeminiApi(apiKey, model, lines)
                     if (model != initialModel) {
                         onModelSwitched(model)
                     }
-                    return translated
+                    return out
                 } catch (e: Exception) {
                     lastError = e
                     if (attempt < 2) {
@@ -110,15 +109,13 @@ class GeminiTranslator {
                 }
             }
         }
-
-        throw lastError ?: IllegalStateException("Gemini 번역 요청에 실패했습니다.")
+        throw lastError ?: IllegalStateException("번역 실패")
     }
 
     private fun callGeminiApi(apiKey: String, model: String, lines: List<String>): List<String> {
         val endpoint =
             "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
-        val url = URL(endpoint)
-        val conn = (url.openConnection() as HttpURLConnection).apply {
+        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20000
             readTimeout = 45000
@@ -127,28 +124,25 @@ class GeminiTranslator {
         }
 
         val inputArray = JSONArray()
-        for ((idx, line) in lines.withIndex()) {
+        for (i in lines.indices) {
             val item = JSONObject()
-            item.put("id", idx)
-            item.put("text", line)
+            item.put("id", i)
+            item.put("text", lines[i])
             inputArray.put(item)
         }
 
-        val systemInstruction = listOf(
-            "당신은 애니메이션 자막 전문 한국어 번역기입니다.",
-            "규칙:",
-            "1. 입력된 자막 배열의 각 항목을 자연스러운 한국어로만 번역하세요.",
-            "2. 원문(영어/일본어/중국어 등)을 자막에 함께 출력하거나 겹쳐 쓰지 마세요. 순수 한국어 번역문만 반환하세요.",
-            "3. 일본어 인명은 반드시 [성 + 이름] 순서로 표기하세요 (예: 우치하 이타치, 고죠 사토루, 코쿠토 미키야).",
-            "4. 여러 줄 자막은 줄바꿈을 유지하세요.",
-            "5. 반드시 입력 항목 수(${lines.size}개)와 동일한 길이의 JSON 문자열 배열만 반환하세요. 마크다운 코드블록을 쓰지 마세요."
-        ).joinToString("\n")
+        val prompt = listOf(
+            "애니메이션 자막을 자연스러운 한국어로만 번역하세요.",
+            "원문은 함께 출력하지 말고 순수 한국어 번역문만 반환하세요.",
+            "일본어 인명은 [성 + 이름] 순서로 표기하세요 (예: 우치하 이타치).",
+            "입력 개수(${lines.size}개)와 같은 길이의 JSON 문자열 배열만 반환하세요."
+        ).joinToString(" ")
 
         val payload = JSONObject().apply {
             put(
                 "systemInstruction",
                 JSONObject().apply {
-                    put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
+                    put("parts", JSONArray().put(JSONObject().put("text", prompt)))
                 }
             )
             put(
@@ -175,98 +169,78 @@ class GeminiTranslator {
             }
 
             val code = conn.responseCode
-            val readerStream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val rawResponse = BufferedReader(InputStreamReader(readerStream, StandardCharsets.UTF_8)).use {
-                it.readText()
-            }
-
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).use { it.readText() }
             if (code !in 200..299) {
-                throw IllegalStateException("HTTP $code ($model):$rawResponse")
+                throw IllegalStateException("HTTP $code: $raw")
             }
 
-            val root = JSONObject(rawResponse)
-            val candidates = root.optJSONArray("candidates")
-                ?: throw IllegalStateException("응답에 candidates가 없습니다.")
-            if (candidates.length() == 0) {
-                throw IllegalStateException("응답 후보가 비어 있습니다.")
-            }
+            val root = JSONObject(raw)
+            val candidates = root.optJSONArray("candidates") ?: throw IllegalStateException("candidates 없음")
+            if (candidates.length() == 0) throw IllegalStateException("후보 없음")
 
             val parts = candidates.getJSONObject(0)
                 .optJSONObject("content")
                 ?.optJSONArray("parts")
-                ?: throw IllegalStateException("응답 content/parts가 없습니다.")
+                ?: throw IllegalStateException("parts 없음")
 
-            val textOut = buildString {
-                for (i in 0 until parts.length()) {
-                    append(parts.getJSONObject(i).optString("text", ""))
-                }
-            }.trim()
-
-            val cleanedJson = textOut
-                .removePrefix("```json")
-                .removePrefix("```")
-                .removeSuffix("```")
-                .trim()
-
-            val parsedArray = extractStringJsonArray(cleanedJson, lines.size)
-            val outList = ArrayList<String>(parsedArray.length())
-            for (i in 0 until parsedArray.length()) {
-                outList.add(parsedArray.optString(i, lines.getOrElse(i) { "" }))
+            val sb = StringBuilder()
+            for (i in 0 until parts.length()) {
+                sb.append(parts.getJSONObject(i).optString("text", ""))
             }
 
-            if (outList.size != lines.size) {
-                throw IllegalStateException("번역 줄 수 불일치: 기대 ${lines.size}, 실제 ${outList.size}")
+            val cleaned = sb.toString().trim()
+            val arr = extractArray(cleaned, lines.size)
+            val out = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                out.add(arr.optString(i, lines.getOrElse(i) { "" }))
             }
-
-            return outList
+            if (out.size != lines.size) {
+                throw IllegalStateException("줄 수 불일치")
+            }
+            return out
         } finally {
             conn.disconnect()
         }
     }
 
-    private fun extractStringJsonArray(rawJson: String, expectedSize: Int): JSONArray {
-        val trimmed = rawJson.trim()
-        if (trimmed.startsWith("[")) {
-            return JSONArray(trimmed)
-        }
-        if (trimmed.startsWith("{")) {
-            val obj = JSONObject(trimmed)
+    private fun extractArray(text: String, expectedSize: Int): JSONArray {
+        val s = text.trim()
+        if (s.startsWith("[")) return JSONArray(s)
+        if (s.startsWith("{")) {
+            val obj = JSONObject(s)
             val keys = obj.keys()
             while (keys.hasNext()) {
-                val arr = obj.optJSONArray(keys.next())
-                if (arr != null && arr.length() == expectedSize) {
-                    return arr
-                }
+                val a = obj.optJSONArray(keys.next())
+                if (a != null && a.length() == expectedSize) return a
             }
         }
-        val arrayStart = trimmed.indexOf('[')
-        val arrayEnd = trimmed.lastIndexOf(']')
-        if (arrayStart >= 0 && arrayEnd > arrayStart) {
-            return JSONArray(trimmed.substring(arrayStart, arrayEnd + 1))
+        val start = s.indexOf('[')
+        val end = s.lastIndexOf(']')
+        if (start >= 0 && end > start) {
+            return JSONArray(s.substring(start, end + 1))
         }
-        throw IllegalStateException("JSON 배열 파싱 실패")
+        throw IllegalStateException("JSON 배열 추출 실패")
     }
 
-    private fun sanitizeKoreanSubtitle(raw: String): String {
-        return raw
-            .replace("\r\n", "\n")
-            .replace("\r", "\n")
-            .lines()
-            .map { line ->
-                val trimmed = line.trim()
-                val slashIdx = trimmed.indexOf(" / ")
-                if (slashIdx > 0) {
-                    val left = trimmed.substring(0, slashIdx)
-                    val right = trimmed.substring(slashIdx + 3).trim()
-                    val hasKoreanOnLeft = left.any { it in '\uAC00'..'\uD7A3' }
-                    val hasKoreanOnRight = right.any { it in '\uAC00'..'\uD7A3' }
-                    if (!hasKoreanOnLeft && hasKoreanOnRight) right else trimmed
+    private fun cleanLine(raw: String): String {
+        val parts = raw.split("\n")
+        val cleanedLines = ArrayList<String>(parts.size)
+        for (p in parts) {
+            val t = p.trim()
+            if (t.isNotEmpty()) {
+                val idx = t.indexOf(" / ")
+                if (idx > 0) {
+                    val left = t.substring(0, idx)
+                    val right = t.substring(idx + 3).trim()
+                    val leftKo = left.any { it in '\uAC00'..'\uD7A3' }
+                    val rightKo = right.any { it in '\uAC00'..'\uD7A3' }
+                    cleanedLines.add(if (!leftKo && rightKo) right else t)
                 } else {
-                    trimmed
+                    cleanedLines.add(t)
                 }
             }
-            .filter { it.isNotEmpty() }
-            .joinToString("\n")
-            .trim()
+        }
+        return cleanedLines.joinToString("\n").trim()
     }
 }
