@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_GEMINI_API = "gemini_api_key"
         private const val KEY_AUTO_HIDE_ENABLED = "auto_hide_enabled"
         private const val KEY_AUTO_HIDE_SEC = "auto_hide_sec"
+        private const val DEFAULT_SUBTITLE_BOTTOM_MARGIN_DP = 76
     }
 
     private val adBlocker = AdBlocker()
@@ -73,6 +74,7 @@ class MainActivity : AppCompatActivity() {
 
     private var autoHideEnabled: Boolean = true
     private var autoHideSeconds: Int = 5
+    private var hasPositionedForActiveSubtitle: Boolean = false
 
     private lateinit var mainWebView: WebView
     private lateinit var fullscreenContainer: FrameLayout
@@ -95,7 +97,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var translateProgressText: TextView
     private lateinit var tvSubtitleStatus: TextView
 
-    private lateinit var tab2Content: LinearLayout
+    private lateinit var tab2Content: View
     private lateinit var tvResetSyncLabel: TextView
     private lateinit var btnSyncMinus100: Button
     private lateinit var btnSyncPlus100: Button
@@ -156,6 +158,9 @@ class MainActivity : AppCompatActivity() {
 
         bindViews()
         loadSavedPrefs()
+        subtitleEngine.adjustBottomMargin(
+            DEFAULT_SUBTITLE_BOTTOM_MARGIN_DP - subtitleEngine.settings.bottomMarginDp
+        )
         setupMainWebView()
         setupAnissiaWebView()
         setupControls()
@@ -386,6 +391,9 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 injectKoreanSearchWatcher(view)
+                if (activeCues.isNotEmpty() && subtitleEngine.settings.enabled) {
+                    hideEmbeddedPlayerSubtitles(view)
+                }
                 if (activeCues.isEmpty()) {
                     tvSubtitleStatus.text = "로드 완료: ${view?.title ?: url.orEmpty()}"
                 }
@@ -453,6 +461,9 @@ class MainActivity : AppCompatActivity() {
                 mainWebView.visibility = View.GONE
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 setExpandButtonFullscreenSize(isFullscreen = true)
+                if (activeCues.isNotEmpty() && subtitleEngine.settings.enabled) {
+                    hideEmbeddedPlayerSubtitles(findVideoWebView(customView) ?: mainWebView)
+                }
                 ensureOverlayAboveFullscreen()
             }
 
@@ -476,6 +487,58 @@ class MainActivity : AppCompatActivity() {
                 downloadAndApplySubtitleInMemory(url, contentDisposition)
             }
         }
+    }
+
+    private fun hideEmbeddedPlayerSubtitles(webView: WebView?) {
+        webView ?: return
+        val js = """
+            (function() {
+                if (!document.getElementById('__reani_hide_sub_style')) {
+                    var style = document.createElement('style');
+                    style.id = '__reani_hide_sub_style';
+                    style.textContent = `
+                        video::cue {
+                            color: transparent !important;
+                            background: transparent !important;
+                            opacity: 0 !important;
+                            visibility: hidden !important;
+                        }
+                        track,
+                        [class*="subtitle" i],
+                        [class*="caption" i],
+                        .vjs-text-track-display,
+                        .plyr__captions,
+                        .jw-captions,
+                        .dplayer-subtitle {
+                            display: none !important;
+                            opacity: 0 !important;
+                            visibility: hidden !important;
+                        }
+                    `;
+                    (document.head || document.documentElement).appendChild(style);
+                }
+                document.querySelectorAll('track').forEach(function(t) {
+                    t.mode = 'disabled';
+                    if (t.track) {
+                        t.track.mode = 'disabled';
+                    }
+                });
+                document.querySelectorAll('video').forEach(function(v) {
+                    if (!v.textTracks) return;
+                    for (var i = 0; i < v.textTracks.length; i++) {
+                        v.textTracks[i].mode = 'disabled';
+                    }
+                });
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun positionSubtitleAtVideoCaptionSlot() {
+        subtitleEngine.adjustBottomMargin(
+            DEFAULT_SUBTITLE_BOTTOM_MARGIN_DP - subtitleEngine.settings.bottomMarginDp
+        )
+        applyDisplaySettingsToUi()
     }
 
     private fun injectKoreanSearchWatcher(webView: WebView?) {
@@ -720,9 +783,15 @@ class MainActivity : AppCompatActivity() {
         }
         tvResetFontPosLabel.setOnClickListener {
             resetAutoHideTimer()
-            subtitleEngine.adjustBottomMargin(48 - subtitleEngine.settings.bottomMarginDp)
+            subtitleEngine.adjustBottomMargin(
+                DEFAULT_SUBTITLE_BOTTOM_MARGIN_DP - subtitleEngine.settings.bottomMarginDp
+            )
             applyDisplaySettingsToUi()
-            Toast.makeText(this, "글자위치 기본값 (48dp)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "글자위치 기본값 (${DEFAULT_SUBTITLE_BOTTOM_MARGIN_DP}dp)",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         btnSyncMinus100.setOnClickListener {
@@ -1113,6 +1182,11 @@ class MainActivity : AppCompatActivity() {
         currentSubtitleTitle = title
         activeCues = cues
         subtitleEngine.setEnabled(true)
+        if (!hasPositionedForActiveSubtitle) {
+            positionSubtitleAtVideoCaptionSlot()
+            hasPositionedForActiveSubtitle = true
+        }
+        hideEmbeddedPlayerSubtitles(findVideoWebView(customView) ?: mainWebView)
         tvSubtitleStatus.text = "적용됨 $title (${cues.size}줄)"
         Toast.makeText(this, "자막 적용 완료: $title", Toast.LENGTH_SHORT).show()
         updateSubtitleOverlay()
