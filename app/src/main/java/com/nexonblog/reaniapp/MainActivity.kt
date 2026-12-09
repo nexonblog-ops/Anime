@@ -47,6 +47,8 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -529,14 +531,27 @@ class MainActivity : AppCompatActivity() {
         tvSubtitleStatus.text = "검색어 변환 중..."
         uiScope.launch {
             val searchTerm = withContext(Dispatchers.IO) {
-                if (rawQuery.isBlank()) "" else AnissiaClient.resolveQueryForSearchSync(rawQuery)
+                when {
+                    rawQuery.isBlank() -> ""
+                    openAnissiaWindow -> AnissiaClient.resolveQueryForSearchSync(rawQuery)
+                    else -> AnissiaClient.resolveEnglishTitleForSiteSync(rawQuery)
+                }
             }
-            if (rawQuery.isNotBlank() && !AnissiaClient.hasKorean(rawQuery)) {
-                tvSubtitleStatus.text = "영문->한글 검색: $rawQuery -> $searchTerm"
-            } else if (rawQuery.isNotBlank()) {
-                tvSubtitleStatus.text = "한글 검색: $searchTerm"
+
+            if (rawQuery.isNotBlank()) {
+                val modeLabel = if (openAnissiaWindow) "애니시아(한글)" else "사이트(영문)"
+                tvSubtitleStatus.text = "$modeLabel 검색: $rawQuery -> $searchTerm"
             }
-            val searchUrl = AnissiaClient.buildSearchUrl(searchTerm)
+
+            val searchUrl = if (openAnissiaWindow) {
+                AnissiaClient.buildSearchUrl(searchTerm)
+            } else if (searchTerm.isBlank()) {
+                TARGET_URL
+            } else {
+                val encoded = URLEncoder.encode(searchTerm, StandardCharsets.UTF_8.name())
+                "${TARGET_URL}?s=$encoded"
+            }
+
             if (openAnissiaWindow) {
                 tvAnissiaTitle.text = if (searchTerm.isBlank()) {
                     "애니시아 (뒤로가기로 닫기)"
@@ -581,7 +596,6 @@ class MainActivity : AppCompatActivity() {
             startKoreanTranslation()
         }
 
-        // 싱크조절: 누르면 싱크 초기화, +-0.1s / +-1.0s 조절
         btnResetSync.setOnClickListener {
             val deltaToZero = -subtitleEngine.settings.syncOffsetMs
             subtitleEngine.adjustSync(deltaToZero)
@@ -605,7 +619,6 @@ class MainActivity : AppCompatActivity() {
             applyDisplaySettingsToUi()
         }
 
-        // 글자크기: 누르면 글자크기 초기화(18sp)
         btnResetFontSize.setOnClickListener {
             val diff = 18f - subtitleEngine.settings.fontSizeSp
             subtitleEngine.adjustFontSize(diff)
@@ -621,7 +634,6 @@ class MainActivity : AppCompatActivity() {
             applyDisplaySettingsToUi()
         }
 
-        // 글자위치: 누르면 글자위치 초기화(48dp)
         btnResetFontPos.setOnClickListener {
             val diff = 48 - subtitleEngine.settings.bottomMarginDp
             subtitleEngine.adjustBottomMargin(diff)
