@@ -1,9 +1,11 @@
 package com.nexonblog.reaniapp
 
 import android.net.Uri
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -18,7 +20,7 @@ object AnissiaClient {
         "슬라임" to "slime",
         "전생슬" to "that time i got reincarnated as a slime",
         "귀멸" to "kimetsu no yaiba",
-        "귀멸의 칼날" to "demon slayer kimetsu no yaiba",
+        "귀멸의 칼날" to "demon slayer",
         "주술회전" to "jujutsu kaisen",
         "체인소맨" to "chainsaw man",
         "최애의 아이" to "oshi no ko",
@@ -49,7 +51,7 @@ object AnissiaClient {
         "소아온" to "sword art online",
         "도쿄 리벤저스" to "tokyo revengers",
         "하이큐" to "haikyuu",
-        "카구야님은 고백받고 싶어" to "kaguya sama love is war",
+        "카구야님은 고백받고 싶어" to "kaguya sama",
         "요스가노소라" to "yosuga no sora",
         "페이트" to "fate stay night",
         "페스나" to "fate stay night",
@@ -63,6 +65,13 @@ object AnissiaClient {
 
     fun hasKorean(text: String): Boolean {
         return text.any { it in '\uAC00'..'\uD7A3' }
+    }
+
+    fun isCompleteKoreanQuery(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.length < 2) return false
+        val hasIncompleteJamo = trimmed.any { it in '\u3131'..'\u318E' }
+        return !hasIncompleteJamo
     }
 
     fun lookupPopularEn(rawQuery: String): String? {
@@ -101,7 +110,7 @@ object AnissiaClient {
     }
 
     /**
-     * 영문 입력 -> 한국어로 자동 번역, 한글 입력 -> 그대로 반환
+     * 영문 입력 -> 한국어 자동 변환, 한글 입력 -> 한국어 유지
      */
     fun resolveQueryForSearchSync(rawQuery: String): String {
         val trimmed = rawQuery.trim()
@@ -113,6 +122,78 @@ object AnissiaClient {
         return translateFreeSync(trimmed, "en|ko")
     }
 
+    /**
+     * 한국어 제목/검색어를 영문/로마자 검색어로 변환 (사전 -> 무료 번역 -> AniList 무료 DB 보조)
+     */
+    fun resolveEnglishTitleForSiteSync(rawQuery: String): String {
+        val trimmed = rawQuery.trim()
+        if (trimmed.isEmpty()) return ""
+        if (!hasKorean(trimmed)) return trimmed
+
+        lookupPopularEn(trimmed)?.let { return it }
+        if (!isCompleteKoreanQuery(trimmed)) return trimmed
+
+        val translatedEn = translateFreeSync(trimmed, "ko|en")
+        if (translatedEn.isNotBlank() && hasKorean(translatedEn).not()) {
+            val aniListTitle = queryAniListEnglishTitle(translatedEn)
+            return aniListTitle ?: translatedEn
+        }
+
+        return queryAniListEnglishTitle(trimmed) ?: translatedEn
+    }
+
+    private fun queryAniListEnglishTitle(englishSeed: String): String? {
+        val cleanSeed = englishSeed.trim()
+        if (cleanSeed.length < 2) return null
+        return runCatching {
+            val conn = (URL("https://graphql.anilist.co").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 6000
+                readTimeout = 8000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            val query = """
+                query (${'$'}search: String) {
+                  Media(search: ${'$'}search, type: ANIME, sort: POPULARITY_DESC) {
+                    title {
+                      english
+                      romaji
+                    }
+                  }
+                }
+            """.trimIndent()
+            val payload = JSONObject().apply {
+                put("query", query)
+                put("variables", JSONObject().put("search", cleanSeed))
+            }
+            try {
+                OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { writer ->
+                    writer.write(payload.toString())
+                    writer.flush()
+                }
+                if (conn.responseCode !in 200..299) return@runCatching null
+                val body = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8))
+                    .use { it.readText() }
+                val titleObj = JSONObject(body)
+                    .optJSONObject("data")
+                    ?.optJSONObject("Media")
+                    ?.optJSONObject("title")
+                    ?: return@runCatching null
+                val eng = titleObj.optString("english", "").trim()
+                val rom = titleObj.optString("romaji", "").trim()
+                when {
+                    eng.isNotBlank() && eng != "null" -> eng
+                    rom.isNotBlank() && rom != "null" -> rom
+                    else -> null
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
     private fun translateFreeSync(text: String, langPair: String): String {
         return runCatching {
             val q = URLEncoder.encode(text, StandardCharsets.UTF_8.name())
@@ -120,8 +201,8 @@ object AnissiaClient {
             val endpoint = "https://api.mymemory.translated.net/get?q=$q&langpair=$lp"
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 10000
+                connectTimeout = 7000
+                readTimeout = 9000
                 setRequestProperty("User-Agent", "Mozilla/5.0")
             }
             try {
