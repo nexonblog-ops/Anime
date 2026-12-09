@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -50,7 +51,7 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val TARGET_URL = "[https://reanime.cz/](https://reanime.cz/)"
+        private const val TARGET_URL = "https://reanime.cz/"
         private const val PREFS_NAME = "reaniapp_prefs"
         private const val KEY_GEMINI_API = "gemini_api_key"
         private const val KEY_LAST_QUERY = "last_anissia_query"
@@ -144,6 +145,7 @@ class MainActivity : AppCompatActivity() {
         setupBackHandler()
         applyDisplaySettingsToUi()
 
+        tvSubtitleStatus.text = "페이지 접속 중: $TARGET_URL"
         mainWebView.loadUrl(TARGET_URL)
         tickHandler.post(tickRunnable)
     }
@@ -218,7 +220,7 @@ class MainActivity : AppCompatActivity() {
         etGeminiApiKey.setText(savedKey)
         etAnissiaQuery.setText(savedQuery)
         if (savedKey.isNotBlank()) {
-            tvApiStatus.text = "API 키 저장됨 (${savedKey.take(6)}...) | Gemini 3.0 → 3.1"
+            tvApiStatus.text = "API 키 저장됨 (${savedKey.take(6)}...) | Gemini 3.0 -> 3.1"
         }
     }
 
@@ -233,7 +235,7 @@ class MainActivity : AppCompatActivity() {
             tvApiStatus.text = "API 키가 비어 있습니다."
             Toast.makeText(this, "Gemini API 키를 입력해 주세요.", Toast.LENGTH_SHORT).show()
         } else {
-            tvApiStatus.text = "API 키 저장 완료 (${key.take(6)}...) | Gemini 3.0 → 3.1"
+            tvApiStatus.text = "API 키 저장 완료 (${key.take(6)}...) | Gemini 3.0 -> 3.1"
             Toast.makeText(this, "Gemini API 키가 저장되었습니다.", Toast.LENGTH_SHORT).show()
         }
     }
@@ -260,7 +262,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupMainWebView() {
         configureCommonWebSettings(mainWebView, supportMultipleWindows = true)
-        mainWebView.setBackgroundColor(Color.BLACK)
+        mainWebView.setBackgroundColor(Color.WHITE)
 
         mainWebView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -289,6 +291,24 @@ class MainActivity : AppCompatActivity() {
                     return WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
                 }
                 return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (activeCues.isEmpty()) {
+                    tvSubtitleStatus.text = "페이지 로드 완료: ${view?.title ?: url.orEmpty()}"
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    tvSubtitleStatus.text = "접속 오류 (${error?.errorCode}): ${error?.description ?: "네트워크 확인"}"
+                }
             }
         }
 
@@ -394,6 +414,25 @@ class MainActivity : AppCompatActivity() {
                     return WebResourceResponse("text/plain", "utf-8", "".byteInputStream())
                 }
                 return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                val title = view?.title
+                if (!title.isNullOrBlank()) {
+                    tvAnissiaTitle.text = title
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    tvAnissiaTitle.text = "애니시아 오류 (${error?.errorCode}): ${error?.description ?: ""}"
+                }
             }
         }
 
