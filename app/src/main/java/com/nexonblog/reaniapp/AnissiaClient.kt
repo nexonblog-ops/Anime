@@ -15,6 +15,7 @@ import java.util.Locale
 object AnissiaClient {
 
     const val BASE_URL = "https://anissia.net/"
+    private const val API_BASE = "https://api.anissia.net"
 
     private val popularAnimeKoToEn = mapOf(
         "슬라임" to "slime",
@@ -63,6 +64,12 @@ object AnissiaClient {
     private val popularAnimeEnToKo: Map<String, String> = popularAnimeKoToEn.entries
         .associate { (ko, en) -> en.lowercase(Locale.ROOT) to ko }
 
+    data class AnissiaTitleEntry(
+        val animeNo: Int,
+        val koreanTitle: String,
+        val originalJapaneseTitle: String
+    )
+
     fun hasKorean(text: String): Boolean {
         return text.any { it in '\uAC00'..'\uD7A3' }
     }
@@ -110,12 +117,100 @@ object AnissiaClient {
     }
 
     /**
-     * 영문 입력 -> 한국어 자동 변환, 한글 입력 -> 한국어 유지
+     * 애니시아 편성표(/schedule) + 전체 애니 목록(/anime)에서 한국어 제목과 일본어 원제 조회
+     */
+    fun findAnimeFromAnissiaDbSync(koreanQuery: String): AnissiaTitleEntry? {
+        val clean = koreanQuery.trim()
+        if (clean.length < 2) return null
+
+        // 1) 애니시아 전체 애니 검색 API 조회
+        val encoded = URLEncoder.encode(clean, StandardCharsets.UTF_8.name())
+        val searchCandidates = listOf(
+            "$API_BASE/anime/list?q=$encoded",
+            "$API_BASE/anime/list?page=0&q=$encoded"
+        )
+        for (url in searchCandidates) {
+            val found = fetchAndMatchAnissiaJson(url, clean)
+            if (found != null) return found
+        }
+
+        // 2) 애니시아 편성표(요일별 0~6) 조회
+        for (week in 0..6) {
+            val found = fetchAndMatchAnissiaJson("$API_BASE/anime/schedule/$week", clean)
+            if (found != null) return found
+        }
+
+        return null
+    }
+
+    private fun fetchAndMatchAnissiaJson(endpoint: String, koreanQuery: String): AnissiaTitleEntry? {
+        return runCatching {
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 7000
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Referer", BASE_URL)
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching null
+                val body = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8))
+                    .use { it.readText() }
+                val trimmedBody = body.trim()
+                val arr: JSONArray = when {
+                    trimmedBody.startsWith("[") -> JSONArray(trimmedBody)
+                    trimmedBody.startsWith("{") -> {
+                        val obj = JSONObject(trimmedBody)
+                        obj.optJSONArray("content")
+                            ?: obj.optJSONArray("list")
+                            ?: obj.optJSONArray("data")
+                            ?: return@runCatching null
+                    }
+                    else -> return@runCatching null
+                }
+
+                val normalizedQuery = koreanQuery.replace(" ", "").lowercase(Locale.ROOT)
+                var partialMatch: AnissiaTitleEntry? = null
+
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val animeNo = item.optInt("animeNo", item.optInt("id", -1))
+                    val subject = item.optString("subject", item.optString("title", "")).trim()
+                    val originalSubject = item.optString(
+                        "originalSubject",
+                        item.optString("originalTitle", "")
+                    ).trim()
+
+                    if (subject.isEmpty()) continue
+                    val normalizedSubj = subject.replace(" ", "").lowercase(Locale.ROOT)
+                    val entry = AnissiaTitleEntry(
+                        animeNo = animeNo,
+                        koreanTitle = subject,
+                        originalJapaneseTitle = originalSubject
+                    )
+                    if (normalizedSubj == normalizedQuery) {
+                        return@runCatching entry
+                    }
+                    if (partialMatch == null && normalizedSubj.contains(normalizedQuery)) {
+                        partialMatch = entry
+                    }
+                }
+                partialMatch
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * 영문 입력 -> 한국어 자동 변환, 한글 입력 -> 애니시아 공식 제목 보정 또는 유지
      */
     fun resolveQueryForSearchSync(rawQuery: String): String {
         val trimmed = rawQuery.trim()
         if (trimmed.isEmpty()) return ""
         if (hasKorean(trimmed)) {
+            findAnimeFromAnissiaDbSync(trimmed)?.let { return it.koreanTitle }
             return trimmed
         }
         lookupPopularKo(trimmed)?.let { return it }
@@ -123,7 +218,7 @@ object AnissiaClient {
     }
 
     /**
-     * 한국어 제목/검색어를 영문/로마자 검색어로 변환 (사전 -> 무료 번역 -> AniList 무료 DB 보조)
+     * 한국어 제목 -> (1) 내장사전 -> (2) 애니시아 DB(한국어->일본어 원제) -> (3) AniList 영문/로마자 변환 -> (4) 무료 번역
      */
     fun resolveEnglishTitleForSiteSync(rawQuery: String): String {
         val trimmed = rawQuery.trim()
@@ -133,8 +228,21 @@ object AnissiaClient {
         lookupPopularEn(trimmed)?.let { return it }
         if (!isCompleteKoreanQuery(trimmed)) return trimmed
 
+        // 애니시아 편성표/애니 DB에서 일본어 원제 추출 후 AniList로 영문/로마자 제목 조회
+        val anissiaEntry = findAnimeFromAnissiaDbSync(trimmed)
+        if (anissiaEntry != null && anissiaEntry.originalJapaneseTitle.isNotBlank()) {
+            val fromOriginal = queryAniListEnglishTitle(anissiaEntry.originalJapaneseTitle)
+            if (!fromOriginal.isNullOrBlank()) {
+                return fromOriginal
+            }
+            val jaToEn = translateFreeSync(anissiaEntry.originalJapaneseTitle, "ja|en")
+            if (jaToEn.isNotBlank() && !hasKorean(jaToEn)) {
+                return jaToEn
+            }
+        }
+
         val translatedEn = translateFreeSync(trimmed, "ko|en")
-        if (translatedEn.isNotBlank() && hasKorean(translatedEn).not()) {
+        if (translatedEn.isNotBlank() && !hasKorean(translatedEn)) {
             val aniListTitle = queryAniListEnglishTitle(translatedEn)
             return aniListTitle ?: translatedEn
         }
@@ -142,8 +250,8 @@ object AnissiaClient {
         return queryAniListEnglishTitle(trimmed) ?: translatedEn
     }
 
-    private fun queryAniListEnglishTitle(englishSeed: String): String? {
-        val cleanSeed = englishSeed.trim()
+    private fun queryAniListEnglishTitle(searchSeed: String): String? {
+        val cleanSeed = searchSeed.trim()
         if (cleanSeed.length < 2) return null
         return runCatching {
             val conn = (URL("https://graphql.anilist.co").openConnection() as HttpURLConnection).apply {
