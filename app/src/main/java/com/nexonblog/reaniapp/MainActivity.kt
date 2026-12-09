@@ -43,9 +43,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -80,8 +83,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSubtitlePageOff: Button
     private lateinit var btnBackFromSubtitlePage: Button
     private lateinit var etAnissiaQuery: EditText
-    private lateinit var btnFreeTranslateTitle: Button
     private lateinit var btnAnissiaPopup: Button
+    private lateinit var btnExtractVideoSubtitle: Button
     private lateinit var btnPickLocalSubtitle: Button
     private lateinit var tvSubtitleStatus: TextView
 
@@ -147,6 +150,7 @@ class MainActivity : AppCompatActivity() {
         setupControls()
         setupBackHandler()
         applyDisplaySettingsToUi()
+        setExpandButtonFullscreenSize(isFullscreen = false)
 
         tvSubtitleStatus.text = "페이지 접속 중: $TARGET_URL"
         mainWebView.loadUrl(TARGET_URL)
@@ -168,6 +172,26 @@ class MainActivity : AppCompatActivity() {
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 
+    private fun setExpandButtonFullscreenSize(isFullscreen: Boolean) {
+        val sizeDp = if (isFullscreen) 42 else 60
+        val marginBottomDp = if (isFullscreen) 56 else 80
+        val sizePx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            sizeDp.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+        val marginBottomPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            marginBottomDp.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+        val params = btnExpandPanel.layoutParams as FrameLayout.LayoutParams
+        params.width = sizePx
+        params.height = sizePx
+        params.bottomMargin = marginBottomPx
+        btnExpandPanel.layoutParams = params
+    }
+
     private fun bindViews() {
         mainWebView = findViewById(R.id.mainWebView)
         fullscreenContainer = findViewById(R.id.fullscreenContainer)
@@ -186,8 +210,8 @@ class MainActivity : AppCompatActivity() {
         btnSubtitlePageOff = findViewById(R.id.btnSubtitlePageOff)
         btnBackFromSubtitlePage = findViewById(R.id.btnBackFromSubtitlePage)
         etAnissiaQuery = findViewById(R.id.etAnissiaQuery)
-        btnFreeTranslateTitle = findViewById(R.id.btnFreeTranslateTitle)
         btnAnissiaPopup = findViewById(R.id.btnAnissiaPopup)
+        btnExtractVideoSubtitle = findViewById(R.id.btnExtractVideoSubtitle)
         btnPickLocalSubtitle = findViewById(R.id.btnPickLocalSubtitle)
         tvSubtitleStatus = findViewById(R.id.tvSubtitleStatus)
 
@@ -385,6 +409,7 @@ class MainActivity : AppCompatActivity() {
                 fullscreenContainer.visibility = View.VISIBLE
                 mainWebView.visibility = View.GONE
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                setExpandButtonFullscreenSize(isFullscreen = true)
                 ensureOverlayAboveFullscreen()
             }
 
@@ -396,6 +421,7 @@ class MainActivity : AppCompatActivity() {
                 customViewCallback?.onCustomViewHidden()
                 customViewCallback = null
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                setExpandButtonFullscreenSize(isFullscreen = false)
                 ensureOverlayAboveFullscreen()
             }
         }
@@ -515,28 +541,6 @@ class MainActivity : AppCompatActivity() {
         btnBackFromSyncPage.setOnClickListener { openLauncherMenu() }
         btnBackFromApiPage.setOnClickListener { openLauncherMenu() }
 
-        btnFreeTranslateTitle.setOnClickListener {
-            val rawQuery = etAnissiaQuery.text.toString().trim()
-            if (rawQuery.isEmpty()) {
-                Toast.makeText(this, "제목이나 단어를 입력하세요.", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            tvSubtitleStatus.text = "무료 번역 변환 중..."
-            uiScope.launch {
-                val hasKo = rawQuery.any { it in '\uAC00'..'\uD7A3' }
-                val target = if (hasKo) "en" else "ko"
-                val converted = withContext(Dispatchers.IO) {
-                    AnissiaClient.resolveFreeTranslationSync(rawQuery, target)
-                }
-                etAnissiaQuery.setText(converted)
-                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_LAST_QUERY, converted)
-                    .apply()
-                tvSubtitleStatus.text = "무료 변환 완료: $rawQuery -> $converted"
-            }
-        }
-
         btnAnissiaPopup.setOnClickListener {
             val rawQuery = etAnissiaQuery.text.toString().trim()
             getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -545,10 +549,15 @@ class MainActivity : AppCompatActivity() {
                 .apply()
 
             hideAllPagesAndLauncher()
-            tvSubtitleStatus.text = "애니시아 검색어 준비 중..."
+            tvSubtitleStatus.text = "검색어 확인 중..."
             uiScope.launch {
                 val searchTerm = withContext(Dispatchers.IO) {
-                    if (rawQuery.isBlank()) "" else AnissiaClient.resolveFreeTranslationSync(rawQuery, "en")
+                    if (rawQuery.isBlank()) "" else AnissiaClient.resolveQueryForSearchSync(rawQuery)
+                }
+                if (rawQuery.isNotBlank() && !AnissiaClient.hasKorean(rawQuery)) {
+                    tvSubtitleStatus.text = "영문 -> 한국어 번역 검색: $rawQuery -> $searchTerm"
+                } else if (rawQuery.isNotBlank()) {
+                    tvSubtitleStatus.text = "한글 검색: $searchTerm"
                 }
                 val searchUrl = AnissiaClient.buildSearchUrl(searchTerm)
                 tvAnissiaTitle.text = if (searchTerm.isBlank()) {
@@ -558,6 +567,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 openAnissiaPopup(searchUrl)
             }
+        }
+
+        btnExtractVideoSubtitle.setOnClickListener {
+            extractSubtitleFromCurrentVideo()
         }
 
         btnPickLocalSubtitle.setOnClickListener {
@@ -610,6 +623,117 @@ class MainActivity : AppCompatActivity() {
         btnSaveApiKey.setOnClickListener {
             saveApiKey()
         }
+    }
+
+    /**
+     * 현재 재생 중인 동영상/페이지에서 <track> 또는 자막 텍스트·URL을 긁어와 자막 큐로 변환합니다.
+     */
+    private fun extractSubtitleFromCurrentVideo() {
+        tvSubtitleStatus.text = "동영상 내 자막 추출 중..."
+        val targetWebView = findVideoWebView(customView) ?: mainWebView
+
+        val jsExtract = """
+            (function() {
+                var result = { cues: [], urls: [] };
+                var videos = Array.from(document.querySelectorAll('video'));
+                videos.forEach(function(v) {
+                    if (v.textTracks) {
+                        for (var i = 0; i < v.textTracks.length; i++) {
+                            var tr = v.textTracks[i];
+                            try { tr.mode = 'hidden'; } catch(e) {}
+                            if (tr.cues) {
+                                for (var j = 0; j < tr.cues.length; j++) {
+                                    var c = tr.cues[j];
+                                    result.cues.push({
+                                        startMs: Math.floor((c.startTime || 0) * 1000),
+                                        endMs: Math.floor((c.endTime || 0) * 1000),
+                                        text: String(c.text || '')
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    Array.from(v.querySelectorAll('track')).forEach(function(t) {
+                        if (t.src) result.urls.push(t.src);
+                    });
+                });
+                Array.from(document.querySelectorAll('track[src]')).forEach(function(t) {
+                    if (t.src) result.urls.push(t.src);
+                });
+                return JSON.stringify(result);
+            })();
+        """.trimIndent()
+
+        targetWebView.evaluateJavascript(jsExtract) { rawJson ->
+            val decoded = parseJsStringResult(rawJson)
+            if (decoded.isNullOrBlank()) {
+                tvSubtitleStatus.text = "동영상 내 자막 트랙이 없습니다."
+                Toast.makeText(this, "추출할 자막 트랙이 없습니다.", Toast.LENGTH_SHORT).show()
+                return@evaluateJavascript
+            }
+
+            uiScope.launch {
+                val extracted = withContext(Dispatchers.IO) {
+                    parseExtractedSubtitleJson(decoded)
+                }
+                if (extracted.isNotEmpty()) {
+                    applySubtitleTrack("영상추출자막.srt", extracted, translated = false)
+                } else {
+                    tvSubtitleStatus.text = "영상 자막 없음 (외부 자막 파일이나 애니시아를 이용하세요)"
+                    Toast.makeText(
+                        this@MainActivity,
+                        "동영상에서 추출된 자막이 없습니다.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun parseJsStringResult(raw: String?): String? {
+        if (raw.isNullOrBlank() || raw == "null") return null
+        return runCatching {
+            val arr = JSONArray("[$raw]")
+            arr.optString(0, "")
+        }.getOrElse { raw.trim('"') }
+    }
+
+    private fun parseExtractedSubtitleJson(jsonStr: String): List<SubtitleEngine.Cue> {
+        val root = JSONObject(jsonStr)
+        val cuesArr = root.optJSONArray("cues") ?: JSONArray()
+        val parsed = ArrayList<SubtitleEngine.Cue>()
+
+        for (i in 0 until cuesArr.length()) {
+            val item = cuesArr.optJSONObject(i) ?: continue
+            val startMs = item.optLong("startMs", 0L)
+            val endMs = item.optLong("endMs", startMs + 2500L)
+            val text = item.optString("text", "").trim()
+            if (text.isNotEmpty()) {
+                parsed.add(
+                    SubtitleEngine.Cue(
+                        startMs = startMs,
+                        endMs = if (endMs > startMs) endMs else startMs + 2500L,
+                        text = text
+                    )
+                )
+            }
+        }
+        if (parsed.isNotEmpty()) {
+            return parsed.sortedBy { it.startMs }
+        }
+
+        val urlsArr = root.optJSONArray("urls") ?: JSONArray()
+        for (i in 0 until urlsArr.length()) {
+            val trackUrl = urlsArr.optString(i, "").trim()
+            if (trackUrl.isNotEmpty()) {
+                val bytes = runCatching { fetchBytesToMemory(trackUrl, null) }.getOrNull() ?: continue
+                val track = subtitleEngine.parseBytesInMemory(bytes, trackUrl)
+                if (track != null && track.cues.isNotEmpty()) {
+                    return track.cues
+                }
+            }
+        }
+        return emptyList()
     }
 
     private fun openAnissiaPopup(url: String) {
@@ -683,7 +807,7 @@ class MainActivity : AppCompatActivity() {
                     closeAnissiaPopup()
                 }
             } else {
-                tvSubtitleStatus.text = "자막 파싱 실패 (지원 형식: ass/srt/smi/zip)"
+                tvSubtitleStatus.text = "자막 파싱 실패 (지원 형식: ass/srt/smi/vtt/zip)"
                 Toast.makeText(
                     this@MainActivity,
                     "자막을 불러오지 못했습니다.",
@@ -741,7 +865,7 @@ class MainActivity : AppCompatActivity() {
         activeCues = cues
         isTranslatedSubtitle = translated
         subtitleEngine.setEnabled(true)
-        val tag = if (translated) "[AI 한국어]" else "[원본]"
+        val tag = if (translated) "[Gemini AI 한국어]" else "[원본]"
         tvSubtitleStatus.text = "적용됨 $tag $title (${cues.size}줄)"
         Toast.makeText(this, "자막 적용 완료: $title", Toast.LENGTH_SHORT).show()
         updateSubtitleOverlay()
@@ -755,7 +879,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (activeCues.isEmpty()) {
-            Toast.makeText(this, "먼저 자막을 불러오거나 선택하세요.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "먼저 자막 파일이나 추출 자막을 불러오세요.", Toast.LENGTH_SHORT).show()
             return
         }
 
