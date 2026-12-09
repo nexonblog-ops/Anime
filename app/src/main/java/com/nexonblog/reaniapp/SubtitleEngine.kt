@@ -200,6 +200,7 @@ class SubtitleEngine {
                 .replace(Regex("\\{[^}]*\\}"), "")
                 .replace("\\N", "\n")
                 .replace("\\n", "\n")
+                .replace("\\h", " ")
             val cleaned = cleanSubtitleText(rawText)
             if (cleaned.isNotBlank()) {
                 result.add(Cue(seq++, startMs, max(startMs + 500L, endMs), cleaned))
@@ -209,22 +210,34 @@ class SubtitleEngine {
     }
 
     private fun parseSmi(content: String): List<Cue> {
-        val regex = Regex("(?is)<sync[^>]*start\\s*=\\s*\"?(\\d+)\"?[^>]*>(.*?)(?=(?:<sync|</body|$))")
-        val matches = regex.findAll(content).toList()
-        if (matches.isEmpty()) return emptyList()
+        val syncMatches = Regex("(?is)<sync[^>]*start\\s*=\\s*\"?(\\d+)\"?[^>]*>")
+            .findAll(content)
+            .toList()
+        if (syncMatches.isEmpty()) return emptyList()
 
         val result = mutableListOf<Cue>()
         var seq = 1
 
-        for (i in matches.indices) {
-            val current = matches[i]
-            val startMs = current.groupValues[1].toLongOrNull() ?: continue
-            val nextStart = matches.getOrNull(i + 1)?.groupValues?.get(1)?.toLongOrNull()
+        for (i in syncMatches.indices) {
+            val currentMatch = syncMatches[i]
+            val startMs = currentMatch.groupValues[1].toLongOrNull() ?: continue
+            val bodyStart = currentMatch.range.last + 1
+            val bodyEnd = syncMatches.getOrNull(i + 1)?.range?.first
+                ?: content.indexOf("</body>", startIndex = bodyStart, ignoreCase = true)
+                    .takeIf { it >= bodyStart }
+                ?: content.length
+
+            val nextStart = syncMatches.getOrNull(i + 1)?.groupValues?.get(1)?.toLongOrNull()
             val endMs = nextStart?.let { max(startMs + 400L, it - 10L) } ?: (startMs + 2500L)
 
-            val rawBody = current.groupValues[2]
-                .replace(Regex("(?i)<br\\s*/?>"), "\n")
-            val cleaned = cleanSubtitleText(rawBody)
+            val rawBody = if (bodyEnd > bodyStart) {
+                content.substring(bodyStart, bodyEnd)
+            } else {
+                ""
+            }
+            val cleaned = cleanSubtitleText(
+                rawBody.replace(Regex("(?i)<br\\s*/?>"), "\n")
+            )
             if (cleaned.isNotBlank()) {
                 result.add(Cue(seq++, startMs, endMs, cleaned))
             }
