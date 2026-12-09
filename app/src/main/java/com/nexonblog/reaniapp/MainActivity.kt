@@ -25,6 +25,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -43,12 +44,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -72,7 +70,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var subtitleOverlayText: TextView
     private lateinit var btnExpandPanel: ImageButton
 
-    private lateinit var featureLauncherCard: LinearLayout
+    private lateinit var featureLauncherBar: HorizontalScrollView
     private lateinit var btnOpenSubtitlePage: Button
     private lateinit var btnOpenSyncPage: Button
     private lateinit var btnOpenApiPage: Button
@@ -80,36 +78,37 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCloseLauncher: Button
 
     private lateinit var pageSubtitle: LinearLayout
-    private lateinit var btnSubtitlePageOff: Button
-    private lateinit var btnBackFromSubtitlePage: Button
     private lateinit var etAnissiaQuery: EditText
-    private lateinit var btnAnissiaPopup: Button
-    private lateinit var btnExtractVideoSubtitle: Button
+    private lateinit var btnSearchSubtitle: Button
+    private lateinit var btnBackFromSubtitlePage: Button
     private lateinit var btnPickLocalSubtitle: Button
-    private lateinit var tvSubtitleStatus: TextView
-
-    private lateinit var pageSync: LinearLayout
-    private lateinit var btnBackFromSyncPage: Button
-    private lateinit var btnSyncMinus1000: Button
-    private lateinit var btnSyncMinus100: Button
-    private lateinit var btnSyncPlus100: Button
-    private lateinit var btnSyncPlus1000: Button
-    private lateinit var btnFontSmaller: Button
-    private lateinit var btnFontBigger: Button
-    private lateinit var btnPosUp: Button
-    private lateinit var btnPosDown: Button
-    private lateinit var btnResetDisplay: Button
-    private lateinit var tvSyncInfo: TextView
-
-    private lateinit var pageApi: LinearLayout
-    private lateinit var btnBackFromApiPage: Button
-    private lateinit var etGeminiApiKey: EditText
-    private lateinit var btnSaveApiKey: Button
+    private lateinit var btnAnissiaPopup: Button
     private lateinit var btnTranslateKorean: Button
+    private lateinit var btnSubtitlePageOff: Button
     private lateinit var progressBox: LinearLayout
     private lateinit var translateProgressBar: ProgressBar
     private lateinit var translateProgressText: TextView
-    private lateinit var tvApiStatus: TextView
+    private lateinit var tvSubtitleStatus: TextView
+
+    private lateinit var pageSync: LinearLayout
+    private lateinit var btnResetSync: Button
+    private lateinit var btnSyncMinus100: Button
+    private lateinit var btnSyncPlus100: Button
+    private lateinit var btnSyncMinus1000: Button
+    private lateinit var btnSyncPlus1000: Button
+    private lateinit var btnResetFontSize: Button
+    private lateinit var btnFontSmaller: Button
+    private lateinit var btnFontBigger: Button
+    private lateinit var btnBackFromSyncPage: Button
+    private lateinit var btnResetFontPos: Button
+    private lateinit var btnPosUp: Button
+    private lateinit var btnPosDown: Button
+    private lateinit var tvSyncInfo: TextView
+
+    private lateinit var pageApi: LinearLayout
+    private lateinit var etGeminiApiKey: EditText
+    private lateinit var btnSaveApiKey: Button
+    private lateinit var btnBackFromApiPage: Button
 
     private lateinit var anissiaPopupContainer: LinearLayout
     private lateinit var tvAnissiaTitle: TextView
@@ -140,7 +139,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureCutoutAndImmersiveMode()
+        configureSystemBarsKeepHomeBack()
         setContentView(R.layout.activity_main)
 
         bindViews()
@@ -152,13 +151,13 @@ class MainActivity : AppCompatActivity() {
         applyDisplaySettingsToUi()
         setExpandButtonFullscreenSize(isFullscreen = false)
 
-        tvSubtitleStatus.text = "페이지 접속 중: $TARGET_URL"
+        tvSubtitleStatus.text = "접속 중: $TARGET_URL"
         mainWebView.loadUrl(TARGET_URL)
         tickHandler.post(tickRunnable)
     }
 
-    private fun configureCutoutAndImmersiveMode() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+    private fun configureSystemBarsKeepHomeBack() {
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -167,7 +166,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.show(WindowInsetsCompat.Type.navigationBars())
+        controller.hide(WindowInsetsCompat.Type.statusBars())
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
@@ -199,7 +199,7 @@ class MainActivity : AppCompatActivity() {
         btnExpandPanel = findViewById(R.id.btnExpandPanel)
         btnExpandPanel.setColorFilter(Color.WHITE)
 
-        featureLauncherCard = findViewById(R.id.featureLauncherCard)
+        featureLauncherBar = findViewById(R.id.featureLauncherBar)
         btnOpenSubtitlePage = findViewById(R.id.btnOpenSubtitlePage)
         btnOpenSyncPage = findViewById(R.id.btnOpenSyncPage)
         btnOpenApiPage = findViewById(R.id.btnOpenApiPage)
@@ -207,36 +207,37 @@ class MainActivity : AppCompatActivity() {
         btnCloseLauncher = findViewById(R.id.btnCloseLauncher)
 
         pageSubtitle = findViewById(R.id.pageSubtitle)
-        btnSubtitlePageOff = findViewById(R.id.btnSubtitlePageOff)
-        btnBackFromSubtitlePage = findViewById(R.id.btnBackFromSubtitlePage)
         etAnissiaQuery = findViewById(R.id.etAnissiaQuery)
-        btnAnissiaPopup = findViewById(R.id.btnAnissiaPopup)
-        btnExtractVideoSubtitle = findViewById(R.id.btnExtractVideoSubtitle)
+        btnSearchSubtitle = findViewById(R.id.btnSearchSubtitle)
+        btnBackFromSubtitlePage = findViewById(R.id.btnBackFromSubtitlePage)
         btnPickLocalSubtitle = findViewById(R.id.btnPickLocalSubtitle)
-        tvSubtitleStatus = findViewById(R.id.tvSubtitleStatus)
-
-        pageSync = findViewById(R.id.pageSync)
-        btnBackFromSyncPage = findViewById(R.id.btnBackFromSyncPage)
-        btnSyncMinus1000 = findViewById(R.id.btnSyncMinus1000)
-        btnSyncMinus100 = findViewById(R.id.btnSyncMinus100)
-        btnSyncPlus100 = findViewById(R.id.btnSyncPlus100)
-        btnSyncPlus1000 = findViewById(R.id.btnSyncPlus1000)
-        btnFontSmaller = findViewById(R.id.btnFontSmaller)
-        btnFontBigger = findViewById(R.id.btnFontBigger)
-        btnPosUp = findViewById(R.id.btnPosUp)
-        btnPosDown = findViewById(R.id.btnPosDown)
-        btnResetDisplay = findViewById(R.id.btnResetDisplay)
-        tvSyncInfo = findViewById(R.id.tvSyncInfo)
-
-        pageApi = findViewById(R.id.pageApi)
-        btnBackFromApiPage = findViewById(R.id.btnBackFromApiPage)
-        etGeminiApiKey = findViewById(R.id.etGeminiApiKey)
-        btnSaveApiKey = findViewById(R.id.btnSaveApiKey)
+        btnAnissiaPopup = findViewById(R.id.btnAnissiaPopup)
         btnTranslateKorean = findViewById(R.id.btnTranslateKorean)
+        btnSubtitlePageOff = findViewById(R.id.btnSubtitlePageOff)
         progressBox = findViewById(R.id.progressBox)
         translateProgressBar = findViewById(R.id.translateProgressBar)
         translateProgressText = findViewById(R.id.translateProgressText)
-        tvApiStatus = findViewById(R.id.tvApiStatus)
+        tvSubtitleStatus = findViewById(R.id.tvSubtitleStatus)
+
+        pageSync = findViewById(R.id.pageSync)
+        btnResetSync = findViewById(R.id.btnResetSync)
+        btnSyncMinus100 = findViewById(R.id.btnSyncMinus100)
+        btnSyncPlus100 = findViewById(R.id.btnSyncPlus100)
+        btnSyncMinus1000 = findViewById(R.id.btnSyncMinus1000)
+        btnSyncPlus1000 = findViewById(R.id.btnSyncPlus1000)
+        btnResetFontSize = findViewById(R.id.btnResetFontSize)
+        btnFontSmaller = findViewById(R.id.btnFontSmaller)
+        btnFontBigger = findViewById(R.id.btnFontBigger)
+        btnBackFromSyncPage = findViewById(R.id.btnBackFromSyncPage)
+        btnResetFontPos = findViewById(R.id.btnResetFontPos)
+        btnPosUp = findViewById(R.id.btnPosUp)
+        btnPosDown = findViewById(R.id.btnPosDown)
+        tvSyncInfo = findViewById(R.id.tvSyncInfo)
+
+        pageApi = findViewById(R.id.pageApi)
+        etGeminiApiKey = findViewById(R.id.etGeminiApiKey)
+        btnSaveApiKey = findViewById(R.id.btnSaveApiKey)
+        btnBackFromApiPage = findViewById(R.id.btnBackFromApiPage)
 
         anissiaPopupContainer = findViewById(R.id.anissiaPopupContainer)
         tvAnissiaTitle = findViewById(R.id.tvAnissiaTitle)
@@ -244,7 +245,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideAllPagesAndLauncher() {
-        featureLauncherCard.visibility = View.GONE
+        featureLauncherBar.visibility = View.GONE
         pageSubtitle.visibility = View.GONE
         pageSync.visibility = View.GONE
         pageApi.visibility = View.GONE
@@ -254,11 +255,11 @@ class MainActivity : AppCompatActivity() {
     private fun openLauncherMenu() {
         hideAllPagesAndLauncher()
         btnExpandPanel.visibility = View.GONE
-        featureLauncherCard.visibility = View.VISIBLE
+        featureLauncherBar.visibility = View.VISIBLE
     }
 
     private fun openFeaturePage(page: String) {
-        featureLauncherCard.visibility = View.GONE
+        featureLauncherBar.visibility = View.GONE
         pageSubtitle.visibility = if (page == "SUBTITLE") View.VISIBLE else View.GONE
         pageSync.visibility = if (page == "SYNC") View.VISIBLE else View.GONE
         pageApi.visibility = if (page == "API") View.VISIBLE else View.GONE
@@ -271,9 +272,6 @@ class MainActivity : AppCompatActivity() {
         val savedQuery = prefs.getString(KEY_LAST_QUERY, "").orEmpty()
         etGeminiApiKey.setText(savedKey)
         etAnissiaQuery.setText(savedQuery)
-        if (savedKey.isNotBlank()) {
-            tvApiStatus.text = "API 키 저장됨 (${savedKey.take(6)}...) | Gemini 3.0 -> 3.1"
-        }
     }
 
     private fun saveApiKey() {
@@ -282,14 +280,11 @@ class MainActivity : AppCompatActivity() {
             .edit()
             .putString(KEY_GEMINI_API, key)
             .apply()
-
-        if (key.isEmpty()) {
-            tvApiStatus.text = "API 키가 비어 있습니다."
-            Toast.makeText(this, "Gemini API 키를 입력해 주세요.", Toast.LENGTH_SHORT).show()
-        } else {
-            tvApiStatus.text = "API 키 저장 완료 (${key.take(6)}...) | Gemini 3.0 -> 3.1"
-            Toast.makeText(this, "Gemini API 키가 저장되었습니다.", Toast.LENGTH_SHORT).show()
-        }
+        Toast.makeText(
+            this,
+            if (key.isEmpty()) "API 코드가 비어 있습니다." else "API 코드가 저장되었습니다.",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -344,7 +339,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (activeCues.isEmpty()) {
-                    tvSubtitleStatus.text = "페이지 로드 완료: ${view?.title ?: url.orEmpty()}"
+                    tvSubtitleStatus.text = "로드 완료: ${view?.title ?: url.orEmpty()}"
                 }
             }
 
@@ -355,7 +350,7 @@ class MainActivity : AppCompatActivity() {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
-                    tvSubtitleStatus.text = "접속 오류 (${error?.errorCode}): ${error?.description ?: "네트워크 확인"}"
+                    tvSubtitleStatus.text = "접속 오류 (${error?.errorCode}): ${error?.description ?: ""}"
                 }
             }
         }
@@ -508,7 +503,7 @@ class MainActivity : AppCompatActivity() {
     private fun ensureOverlayAboveFullscreen() {
         val root = findViewById<FrameLayout>(R.id.rootContainer)
         root.bringChildToFront(subtitleOverlayText)
-        root.bringChildToFront(featureLauncherCard)
+        root.bringChildToFront(featureLauncherBar)
         root.bringChildToFront(pageSubtitle)
         root.bringChildToFront(pageSync)
         root.bringChildToFront(pageApi)
@@ -521,6 +516,38 @@ class MainActivity : AppCompatActivity() {
         subtitleOverlayText.visibility = View.GONE
         tvSubtitleStatus.text = "자막 상태: 꺼짐 (파일 유지)"
         Toast.makeText(this, "자막 표시를 껐습니다.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun launchSearchByQuery(openAnissiaWindow: Boolean) {
+        val rawQuery = etAnissiaQuery.text.toString().trim()
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_QUERY, rawQuery)
+            .apply()
+
+        hideAllPagesAndLauncher()
+        tvSubtitleStatus.text = "검색어 변환 중..."
+        uiScope.launch {
+            val searchTerm = withContext(Dispatchers.IO) {
+                if (rawQuery.isBlank()) "" else AnissiaClient.resolveQueryForSearchSync(rawQuery)
+            }
+            if (rawQuery.isNotBlank() && !AnissiaClient.hasKorean(rawQuery)) {
+                tvSubtitleStatus.text = "영문->한글 검색: $rawQuery -> $searchTerm"
+            } else if (rawQuery.isNotBlank()) {
+                tvSubtitleStatus.text = "한글 검색: $searchTerm"
+            }
+            val searchUrl = AnissiaClient.buildSearchUrl(searchTerm)
+            if (openAnissiaWindow) {
+                tvAnissiaTitle.text = if (searchTerm.isBlank()) {
+                    "애니시아 (뒤로가기로 닫기)"
+                } else {
+                    "애니시아: $searchTerm (뒤로가기로 닫기)"
+                }
+                openAnissiaPopup(searchUrl)
+            } else {
+                mainWebView.loadUrl(searchUrl)
+            }
+        }
     }
 
     private fun setupControls() {
@@ -541,49 +568,25 @@ class MainActivity : AppCompatActivity() {
         btnBackFromSyncPage.setOnClickListener { openLauncherMenu() }
         btnBackFromApiPage.setOnClickListener { openLauncherMenu() }
 
+        btnSearchSubtitle.setOnClickListener {
+            launchSearchByQuery(openAnissiaWindow = false)
+        }
         btnAnissiaPopup.setOnClickListener {
-            val rawQuery = etAnissiaQuery.text.toString().trim()
-            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_LAST_QUERY, rawQuery)
-                .apply()
-
-            hideAllPagesAndLauncher()
-            tvSubtitleStatus.text = "검색어 확인 중..."
-            uiScope.launch {
-                val searchTerm = withContext(Dispatchers.IO) {
-                    if (rawQuery.isBlank()) "" else AnissiaClient.resolveQueryForSearchSync(rawQuery)
-                }
-                if (rawQuery.isNotBlank() && !AnissiaClient.hasKorean(rawQuery)) {
-                    tvSubtitleStatus.text = "영문 -> 한국어 번역 검색: $rawQuery -> $searchTerm"
-                } else if (rawQuery.isNotBlank()) {
-                    tvSubtitleStatus.text = "한글 검색: $searchTerm"
-                }
-                val searchUrl = AnissiaClient.buildSearchUrl(searchTerm)
-                tvAnissiaTitle.text = if (searchTerm.isBlank()) {
-                    "애니시아 (뒤로가기로 닫기)"
-                } else {
-                    "애니시아: $searchTerm (뒤로가기로 닫기)"
-                }
-                openAnissiaPopup(searchUrl)
-            }
+            launchSearchByQuery(openAnissiaWindow = true)
         }
-
-        btnExtractVideoSubtitle.setOnClickListener {
-            extractSubtitleFromCurrentVideo()
-        }
-
         btnPickLocalSubtitle.setOnClickListener {
             pickSubtitleLauncher.launch(arrayOf("*/*"))
         }
-
         btnTranslateKorean.setOnClickListener {
             startKoreanTranslation()
         }
 
-        btnSyncMinus1000.setOnClickListener {
-            subtitleEngine.adjustSync(-1000L)
+        // 싱크조절: 누르면 싱크 초기화, +-0.1s / +-1.0s 조절
+        btnResetSync.setOnClickListener {
+            val deltaToZero = -subtitleEngine.settings.syncOffsetMs
+            subtitleEngine.adjustSync(deltaToZero)
             applyDisplaySettingsToUi()
+            Toast.makeText(this, "싱크 초기화 (0.0s)", Toast.LENGTH_SHORT).show()
         }
         btnSyncMinus100.setOnClickListener {
             subtitleEngine.adjustSync(-100L)
@@ -593,11 +596,22 @@ class MainActivity : AppCompatActivity() {
             subtitleEngine.adjustSync(+100L)
             applyDisplaySettingsToUi()
         }
+        btnSyncMinus1000.setOnClickListener {
+            subtitleEngine.adjustSync(-1000L)
+            applyDisplaySettingsToUi()
+        }
         btnSyncPlus1000.setOnClickListener {
             subtitleEngine.adjustSync(+1000L)
             applyDisplaySettingsToUi()
         }
 
+        // 글자크기: 누르면 글자크기 초기화(18sp)
+        btnResetFontSize.setOnClickListener {
+            val diff = 18f - subtitleEngine.settings.fontSizeSp
+            subtitleEngine.adjustFontSize(diff)
+            applyDisplaySettingsToUi()
+            Toast.makeText(this, "글자크기 초기화 (18sp)", Toast.LENGTH_SHORT).show()
+        }
         btnFontSmaller.setOnClickListener {
             subtitleEngine.adjustFontSize(-2f)
             applyDisplaySettingsToUi()
@@ -605,6 +619,14 @@ class MainActivity : AppCompatActivity() {
         btnFontBigger.setOnClickListener {
             subtitleEngine.adjustFontSize(+2f)
             applyDisplaySettingsToUi()
+        }
+
+        // 글자위치: 누르면 글자위치 초기화(48dp)
+        btnResetFontPos.setOnClickListener {
+            val diff = 48 - subtitleEngine.settings.bottomMarginDp
+            subtitleEngine.adjustBottomMargin(diff)
+            applyDisplaySettingsToUi()
+            Toast.makeText(this, "글자위치 초기화 (48dp)", Toast.LENGTH_SHORT).show()
         }
         btnPosUp.setOnClickListener {
             subtitleEngine.adjustBottomMargin(+16)
@@ -614,124 +636,10 @@ class MainActivity : AppCompatActivity() {
             subtitleEngine.adjustBottomMargin(-16)
             applyDisplaySettingsToUi()
         }
-        btnResetDisplay.setOnClickListener {
-            subtitleEngine.resetSyncSizePosition()
-            applyDisplaySettingsToUi()
-            Toast.makeText(this, "싱크·크기·위치 기본값 초기화 완료", Toast.LENGTH_SHORT).show()
-        }
 
         btnSaveApiKey.setOnClickListener {
             saveApiKey()
         }
-    }
-
-    private fun extractSubtitleFromCurrentVideo() {
-        tvSubtitleStatus.text = "동영상 내 자막 추출 중..."
-        val targetWebView = findVideoWebView(customView) ?: mainWebView
-
-        val jsExtract = """
-            (function() {
-                var result = { cues: [], urls: [] };
-                var videos = Array.from(document.querySelectorAll('video'));
-                videos.forEach(function(v) {
-                    if (v.textTracks) {
-                        for (var i = 0; i < v.textTracks.length; i++) {
-                            var tr = v.textTracks[i];
-                            try { tr.mode = 'hidden'; } catch(e) {}
-                            if (tr.cues) {
-                                for (var j = 0; j < tr.cues.length; j++) {
-                                    var c = tr.cues[j];
-                                    result.cues.push({
-                                        startMs: Math.floor((c.startTime || 0) * 1000),
-                                        endMs: Math.floor((c.endTime || 0) * 1000),
-                                        text: String(c.text || '')
-                                    });
-                                }
-                            }
-                        }
-                    }
-                    Array.from(v.querySelectorAll('track')).forEach(function(t) {
-                        if (t.src) result.urls.push(t.src);
-                    });
-                });
-                Array.from(document.querySelectorAll('track[src]')).forEach(function(t) {
-                    if (t.src) result.urls.push(t.src);
-                });
-                return JSON.stringify(result);
-            })();
-        """.trimIndent()
-
-        targetWebView.evaluateJavascript(jsExtract) { rawJson ->
-            val decoded = parseJsStringResult(rawJson)
-            if (decoded.isNullOrBlank()) {
-                tvSubtitleStatus.text = "동영상 내 자막 트랙이 없습니다."
-                Toast.makeText(this, "추출할 자막 트랙이 없습니다.", Toast.LENGTH_SHORT).show()
-                return@evaluateJavascript
-            }
-
-            uiScope.launch {
-                val extracted = withContext(Dispatchers.IO) {
-                    parseExtractedSubtitleJson(decoded)
-                }
-                if (extracted.isNotEmpty()) {
-                    applySubtitleTrack("영상추출자막.srt", extracted, translated = false)
-                } else {
-                    tvSubtitleStatus.text = "영상 자막 없음 (외부 자막 파일이나 애니시아를 이용하세요)"
-                    Toast.makeText(
-                        this@MainActivity,
-                        "동영상에서 추출된 자막이 없습니다.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-    }
-
-    private fun parseJsStringResult(raw: String?): String? {
-        if (raw.isNullOrBlank() || raw == "null") return null
-        return runCatching {
-            val arr = JSONArray("[$raw]")
-            arr.optString(0, "")
-        }.getOrElse { raw.trim('"') }
-    }
-
-    private fun parseExtractedSubtitleJson(jsonStr: String): List<SubtitleEngine.Cue> {
-        val root = JSONObject(jsonStr)
-        val cuesArr = root.optJSONArray("cues") ?: JSONArray()
-        val parsed = ArrayList<SubtitleEngine.Cue>()
-
-        for (i in 0 until cuesArr.length()) {
-            val item = cuesArr.optJSONObject(i) ?: continue
-            val startMs = item.optLong("startMs", 0L)
-            val endMs = item.optLong("endMs", startMs + 2500L)
-            val text = item.optString("text", "").trim()
-            if (text.isNotEmpty()) {
-                parsed.add(
-                    SubtitleEngine.Cue(
-                        index = parsed.size,
-                        startMs = startMs,
-                        endMs = if (endMs > startMs) endMs else startMs + 2500L,
-                        text = text
-                    )
-                )
-            }
-        }
-        if (parsed.isNotEmpty()) {
-            return parsed.sortedBy { it.startMs }
-        }
-
-        val urlsArr = root.optJSONArray("urls") ?: JSONArray()
-        for (i in 0 until urlsArr.length()) {
-            val trackUrl = urlsArr.optString(i, "").trim()
-            if (trackUrl.isNotEmpty()) {
-                val bytes = runCatching { fetchBytesToMemory(trackUrl, null) }.getOrNull() ?: continue
-                val track = subtitleEngine.parseBytesInMemory(bytes, trackUrl)
-                if (track != null && track.cues.isNotEmpty()) {
-                    return track.cues
-                }
-            }
-        }
-        return emptyList()
     }
 
     private fun openAnissiaPopup(url: String) {
@@ -758,7 +666,7 @@ class MainActivity : AppCompatActivity() {
         subtitleOverlayText.layoutParams = params
 
         val sec = String.format(Locale.US, "%+.1fs", s.syncOffsetMs / 1000.0)
-        tvSyncInfo.text = "싱크: $sec | 크기: ${s.fontSizeSp.toInt()}sp | 하단여백: ${s.bottomMarginDp}dp"
+        tvSyncInfo.text = "싱크: $sec | 크기: ${s.fontSizeSp.toInt()}sp | 위치: ${s.bottomMarginDp}dp"
     }
 
     private fun loadSubtitleFromUriInMemory(uri: Uri) {
@@ -787,7 +695,7 @@ class MainActivity : AppCompatActivity() {
         contentDisposition: String?,
         closePopupAfterLoad: Boolean = false
     ) {
-        tvSubtitleStatus.text = "자막 메모리 수신 중..."
+        tvSubtitleStatus.text = "자막 수신 중..."
         val cookieHeader = CookieManager.getInstance().getCookie(url)
         uiScope.launch {
             val pair = withContext(Dispatchers.IO) {
@@ -805,7 +713,7 @@ class MainActivity : AppCompatActivity() {
                     closeAnissiaPopup()
                 }
             } else {
-                tvSubtitleStatus.text = "자막 파싱 실패 (지원 형식: ass/srt/smi/vtt/zip)"
+                tvSubtitleStatus.text = "자막 파싱 실패 (지원: ass/srt/smi/vtt/zip)"
                 Toast.makeText(
                     this@MainActivity,
                     "자막을 불러오지 못했습니다.",
@@ -863,7 +771,7 @@ class MainActivity : AppCompatActivity() {
         activeCues = cues
         isTranslatedSubtitle = translated
         subtitleEngine.setEnabled(true)
-        val tag = if (translated) "[Gemini AI 한국어]" else "[원본]"
+        val tag = if (translated) "[AI한국어]" else "[원본]"
         tvSubtitleStatus.text = "적용됨 $tag $title (${cues.size}줄)"
         Toast.makeText(this, "자막 적용 완료: $title", Toast.LENGTH_SHORT).show()
         updateSubtitleOverlay()
@@ -873,11 +781,11 @@ class MainActivity : AppCompatActivity() {
         val apiKey = etGeminiApiKey.text.toString().trim()
         if (apiKey.isEmpty()) {
             openFeaturePage("API")
-            Toast.makeText(this, "Gemini API 키를 먼저 입력하세요.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "3페이지에서 API 코드를 먼저 입력하세요.", Toast.LENGTH_SHORT).show()
             return
         }
         if (activeCues.isEmpty()) {
-            Toast.makeText(this, "먼저 자막 파일이나 추출 자막을 불러오세요.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "먼저 자막을 업로드하거나 불러오세요.", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -976,7 +884,7 @@ class MainActivity : AppCompatActivity() {
                         pageApi.visibility == View.VISIBLE -> {
                         openLauncherMenu()
                     }
-                    featureLauncherCard.visibility == View.VISIBLE -> {
+                    featureLauncherBar.visibility == View.VISIBLE -> {
                         hideAllPagesAndLauncher()
                     }
                     mainWebView.canGoBack() -> {
