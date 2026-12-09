@@ -46,10 +46,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.charset.StandardCharsets
 import java.util.Locale
 import kotlin.coroutines.resume
 
@@ -677,7 +677,7 @@ class MainActivity : AppCompatActivity() {
         subtitleEngine.setEnabled(false)
         subtitleOverlayText.visibility = View.GONE
         tvSubtitleStatus.text = "자막 상태: 꺼짐 (파일 유지)"
-        Toast.makeText(this, "자막 표시를 꺼졌습니다.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "자막 표시를 껐습니다.", Toast.LENGTH_SHORT).show()
     }
 
     private fun setupControls() {
@@ -816,12 +816,10 @@ class MainActivity : AppCompatActivity() {
         aiSubtitleJob?.cancel()
         aiSubtitleJob = uiScope.launch {
             try {
-                // 1) 동영상/웹페이지 내부 숨은 자막 URL 또는 텍스트 트랙 가로채기
                 val interceptedTrack = interceptHiddenSubtitleTrack()
                 var sourceLabel = "동영상 자막"
                 var track: SubtitleEngine.SubtitleTrack? = interceptedTrack
 
-                // 2) 영상 자막이 없으면 Jimaku에서 자막 검색/수신
                 if (track == null || track.cues.isEmpty()) {
                     if (rawTitle.isBlank()) {
                         tvSubtitleStatus.text = "작품 제목을 확인할 수 없어 Jimaku 검색 불가"
@@ -862,7 +860,6 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
 
-                // 3) 확보한 원문 자막을 Gemini AI로 한국어 번역
                 tvSubtitleStatus.text = "$sourceLabel -> AI 한국어 번역 중..."
                 val translatedCues = geminiTranslator.translateCuesToKorean(
                     apiKey = apiKey,
@@ -925,7 +922,7 @@ class MainActivity : AppCompatActivity() {
 
         return withContext(Dispatchers.IO) {
             runCatching {
-                val root = org.json.JSONObject(cleaned)
+                val root = JSONObject(cleaned)
                 val urlsArr = root.optJSONArray("urls")
                 if (urlsArr != null) {
                     for (i in 0 until urlsArr.length()) {
@@ -948,15 +945,24 @@ class MainActivity : AppCompatActivity() {
                     val cueList = ArrayList<SubtitleEngine.Cue>(inlineArr.length())
                     for (i in 0 until inlineArr.length()) {
                         val item = inlineArr.optJSONObject(i) ?: continue
-                        val start = item.optLong("startMs", 0L)
-                        val end = item.optLong("endMs", start + 2000L)
-                        val txt = item.optString("text", "").trim()
+                        val start: Long = item.optLong("startMs", 0L)
+                        val end: Long = item.optLong("endMs", start + 2000L)
+                        val txt: String = item.optString("text", "").trim()
                         if (txt.isNotEmpty()) {
-                            cueList.add(SubtitleEngine.Cue(start, end, txt))
+                            cueList.add(
+                                SubtitleEngine.Cue(
+                                    startMs = start,
+                                    endMs = end,
+                                    text = txt
+                                )
+                            )
                         }
                     }
                     if (cueList.isNotEmpty()) {
-                        return@runCatching SubtitleEngine.SubtitleTrack("inline_track.vtt", cueList)
+                        return@runCatching SubtitleEngine.SubtitleTrack(
+                            cues = cueList,
+                            title = "inline_track.vtt"
+                        )
                     }
                 }
                 null
