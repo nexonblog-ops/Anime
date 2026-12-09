@@ -50,7 +50,7 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val TARGET_URL = "https://reanime.cz/"
+        private const val TARGET_URL = "[https://reanime.cz/](https://reanime.cz/)"
         private const val PREFS_NAME = "reaniapp_prefs"
         private const val KEY_GEMINI_API = "gemini_api_key"
         private const val KEY_LAST_QUERY = "last_anissia_query"
@@ -461,7 +461,7 @@ class MainActivity : AppCompatActivity() {
             tvAnissiaTitle.text = if (converted.isBlank()) {
                 "애니시아 자막"
             } else {
-                "애니시아: $rawQuery → $converted"
+                "애니시아: $rawQuery -> $converted"
             }
             openAnissiaPopup(searchUrl)
         }
@@ -767,4 +767,43 @@ class MainActivity : AppCompatActivity() {
                     }
                     controlPanel.visibility == View.VISIBLE -> {
                         controlPanel.visibility = View.GONE
-                        btnExpandPanel
+                        btnExpandPanel.visibility = View.VISIBLE
+                    }
+                    mainWebView.canGoBack() -> {
+                        mainWebView.goBack()
+                    }
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        mainWebView.onResume()
+        if (anissiaPopupContainer.visibility == View.VISIBLE) {
+            anissiaWebView.onResume()
+        }
+        tickHandler.removeCallbacks(tickRunnable)
+        tickHandler.post(tickRunnable)
+    }
+
+    override fun onPause() {
+        tickHandler.removeCallbacks(tickRunnable)
+        mainWebView.onPause()
+        anissiaWebView.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        tickHandler.removeCallbacks(tickRunnable)
+        translationJob?.cancel()
+        uiScope.cancel()
+        mainWebView.destroy()
+        anissiaWebView.destroy()
+        super.onDestroy()
+    }
+}
